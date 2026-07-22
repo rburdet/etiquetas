@@ -66,16 +66,30 @@ function cablearEventos() {
     });
   };
   bind('setUsarBpac', 'usarBpac', 'bool');
-  bind('setTemplate', 'templatePath', 'txt');
   $('selPrinter').addEventListener('change', async () => {
     settings.printerName = $('selPrinter').value;
     await window.api.saveSettings(settings);
+  });
+  $('btnTemplate').addEventListener('click', async () => {
+    const ruta = await window.api.pickTemplate();
+    if (!ruta) return;
+    settings.templatePath = ruta;
+    await window.api.saveSettings(settings);
+    mostrarPlantilla();
   });
 }
 
 function volcarSettingsAInputs() {
   $('setUsarBpac').checked = settings.usarBpac;
-  $('setTemplate').value = settings.templatePath || '';
+  mostrarPlantilla();
+}
+
+function mostrarPlantilla() {
+  const ruta = settings.templatePath || '';
+  const nombre = ruta ? ruta.split(/[\\/]/).pop() : '(ninguna)';
+  const el = $('templatePathLabel');
+  el.textContent = nombre;
+  el.title = ruta;
 }
 
 // ---------- IPC (eventos del main) ----------

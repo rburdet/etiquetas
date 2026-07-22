@@ -56,7 +56,10 @@
           <details class="avanzado">
             <summary>Opciones avanzadas</summary>
             <label class="chk"><input type="checkbox" id="setUsarBpac" /> Usar b-PAC (confirmación real por etiqueta)</label>
-            <label>Plantilla .lbx (b-PAC)<input type="text" id="setTemplate" placeholder="C:\\ruta\\etiqueta.lbx" /></label>
+            <div class="campo-plantilla">
+              <button id="btnTemplate" class="btn btn-ghost">Elegir plantilla .lbx…</button>
+              <span id="templatePathLabel" class="muted"></span>
+            </div>
           </details>
         </div>
 

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   saveSettings: (s) => ipcRenderer.invoke('settings:save', s),
   loadCatalog: () => ipcRenderer.invoke('catalog:load'),
   getHistory: () => ipcRenderer.invoke('history:get'),
+  pickTemplate: () => ipcRenderer.invoke('dialog:pick-template'),
 
   // scraping
   startScrape: () => ipcRenderer.invoke('scrape:start'),

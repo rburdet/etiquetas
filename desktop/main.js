@@ -1,5 +1,5 @@
 // main.js — proceso principal de Electron.
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 
 const log = require('./logger');
@@ -121,6 +121,16 @@ ipcMain.handle('settings:load', () => store.loadSettings());
 ipcMain.handle('settings:save', (_e, s) => store.saveSettings(s));
 ipcMain.handle('catalog:load', () => store.loadCatalog());
 ipcMain.handle('history:get', () => store.loadHistory());
+
+// diálogo para elegir la plantilla .lbx
+ipcMain.handle('dialog:pick-template', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, {
+    title: 'Elegir plantilla de etiqueta (.lbx)',
+    filters: [{ name: 'Plantilla b-PAC', extensions: ['lbx'] }, { name: 'Todos', extensions: ['*'] }],
+    properties: ['openFile'],
+  });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
 
 // ---------- scraping ----------
 ipcMain.handle('scrape:cancel', () => { stopScrape = true; log.info('scrape cancelado por el usuario'); });
