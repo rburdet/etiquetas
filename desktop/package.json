@@ -1,0 +1,36 @@
+{
+  "name": "etiquetas-aikon-desktop",
+  "version": "0.1.0",
+  "description": "App de escritorio (Electron) para scrapear la tienda y generar/imprimir etiquetas con QR en Brother QL-800, con confirmación real por etiqueta vía b-PAC (Windows).",
+  "main": "main.js",
+  "author": "Aikon",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "rebuild": "electron-rebuild -f -w winax",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^31.3.0",
+    "@electron/rebuild": "^3.6.0",
+    "electron-builder": "^24.13.3"
+  },
+  "optionalDependencies": {
+    "winax": "^3.4.2"
+  },
+  "build": {
+    "appId": "com.aikon.etiquetas",
+    "productName": "Etiquetas Aikon",
+    "files": ["**/*", "!*.md", "!templates/**"],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Etiquetas Aikon"
+    }
+  }
+}

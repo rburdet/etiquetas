@@ -1,0 +1,165 @@
+:root {
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --border: #d9dce1;
+  --text: #1c2024;
+  --muted: #6b7280;
+  --primary: #2563eb;
+  --ok: #16a34a;
+  --fail: #dc2626;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.oculto { display: none !important; }
+.muted { color: var(--muted); font-size: 13px; }
+
+/* ---------- topbar ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.topbar h1 { font-size: 18px; margin: 0; }
+.topbar-actions { display: flex; align-items: center; gap: 12px; }
+
+/* ---------- botones ---------- */
+.btn {
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.btn:hover { background: #f0f2f5; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-primary:hover { background: #1d4ed8; }
+.btn-primary:disabled, .btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-ghost { background: transparent; }
+
+/* ---------- progreso ---------- */
+.progreso {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  background: #eef2ff;
+  border-bottom: 1px solid var(--border);
+}
+.progreso-bar { flex: 1; height: 8px; background: #dbe1ee; border-radius: 999px; overflow: hidden; }
+#progresoFill { height: 100%; width: 0%; background: var(--primary); transition: width .1s linear; }
+.progreso-txt { font-size: 13px; min-width: 220px; }
+
+/* ---------- layout ---------- */
+.layout { display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+.panel-grilla { flex: 1; min-width: 0; }
+.panel-lado { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 64px; }
+
+/* ---------- filtros ---------- */
+.filtros { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+#buscar { flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+
+/* ---------- tabla ---------- */
+.tabla-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tabla thead th {
+  text-align: left; padding: 10px 12px; background: #f8fafc;
+  border-bottom: 1px solid var(--border); position: sticky; top: 0; font-weight: 600;
+}
+.tabla tbody td, .tabla td { padding: 8px 12px; border-bottom: 1px solid #eef0f3; vertical-align: middle; }
+.tabla tr:last-child td { border-bottom: none; }
+.tabla .thumb { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; background: #eee; display: block; }
+.col-cant { width: 260px; }
+.cant-talles { display: flex; flex-wrap: wrap; gap: 8px; }
+.cant-talle { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.cant-talle-cap { font-size: 11px; font-weight: 600; color: var(--muted); }
+.cant-input { width: 52px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; text-align: center; }
+.fila-sel { background: #eff6ff; }
+.modelo-cell { font-weight: 600; }
+.color-cell { color: #374151; }
+.pendiente { color: var(--muted); font-style: italic; }
+.vacio { padding: 40px; text-align: center; }
+
+/* ---------- cards laterales ---------- */
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.card h2 { font-size: 14px; margin: 0 0 10px; }
+.card label { display: block; font-size: 13px; margin-bottom: 8px; }
+.card label input[type="number"], .card label input[type="text"] {
+  display: block; width: 100%; margin-top: 3px; padding: 6px 8px;
+  border: 1px solid var(--border); border-radius: 6px; font-size: 14px;
+}
+.card label.chk { display: flex; align-items: center; gap: 6px; }
+.card label.chk input { width: auto; margin: 0; }
+
+.resumen-linea { font-size: 14px; margin-bottom: 8px; }
+.resumen .btn { width: 100%; margin-top: 6px; }
+
+.contador .cont-linea { font-size: 15px; margin-bottom: 6px; }
+.contador .ok strong { color: var(--ok); }
+.contador .fail strong { color: var(--fail); }
+#listaErrores { font-size: 12px; color: var(--fail); max-height: 160px; overflow: auto; padding-left: 18px; }
+
+/* ---------- preview ---------- */
+.preview { border: 1px dashed var(--border); border-radius: 8px; padding: 10px; display: flex; justify-content: center; background: #fafbfc; }
+.preview-hint { margin: 8px 0 0; }
+
+/* ---------- etiqueta (compartido pantalla + impresión) ---------- */
+/* Portrait: QR arriba, texto abajo — todo horizontal, centrado. */
+.label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2mm;
+  padding: 3mm 2mm;
+  background: #fff;
+  color: #000;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+}
+.label-qr { flex-shrink: 0; }
+.label-qr svg { display: block; }
+.label-info {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.15;
+  gap: 0.6mm;
+}
+.label-modelo { font-weight: 800; font-size: 5mm; text-transform: uppercase; }
+.label-art { font-weight: 700; font-size: 4mm; }
+.label-talle { font-weight: 700; font-size: 4.5mm; }
+.label-color { font-weight: 800; font-size: 4.5mm; text-transform: uppercase; }
+.label-precio { font-size: 4mm; font-weight: 700; }
+.label-marca { font-size: 3mm; letter-spacing: .5px; color: #444; margin-top: 1mm; }
+
+/* preview: el label se muestra con un borde para verlo */
+.preview .label { border: 1px solid var(--border); }
+
+/* ---------- impresión ---------- */
+#print-root { display: none; }
+
+@media print {
+  .app { display: none !important; }
+  #print-root { display: block !important; }
+  .label { page-break-after: always; }
+  .label:last-child { page-break-after: auto; }
+}

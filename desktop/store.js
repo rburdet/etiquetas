@@ -1,0 +1,47 @@
+// store.js — persistencia simple en disco (userData) sin dependencias.
+const fs = require('fs');
+const path = require('path');
+
+let baseDir = '.';
+function init(dir) { baseDir = dir; }
+
+function file(name) { return path.join(baseDir, name); }
+
+function readJSON(name, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file(name), 'utf8'));
+  } catch (_) {
+    return fallback;
+  }
+}
+function writeJSON(name, data) {
+  fs.writeFileSync(file(name), JSON.stringify(data), 'utf8');
+}
+
+const DEFAULT_SETTINGS = {
+  storeBase: 'https://www.aikonxmayor.com',
+  sitemapUrl: 'https://www.aikonxmayor.com/sitemap.xml',
+  anchoMm: 62,
+  altoMm: 80,
+  qrMm: 50,
+  mostrarArt: true,
+  mostrarPrecio: false,
+  mostrarMarca: false,
+  marca: 'AIKON SPORT',
+  // impresión
+  printerName: '', // vacío = predeterminada
+  usarBpac: true, // si hay b-PAC, usarlo; si no, fallback
+  templatePath: '', // ruta al .lbx
+  fields: { qr: 'qr', modelo: 'modelo', art: 'art', talle: 'talle', color: 'color' },
+};
+
+function loadCatalog() { return readJSON('catalogo.json', null); }
+function saveCatalog(productos) {
+  const payload = { fecha: new Date().toISOString(), total: productos.length, productos };
+  writeJSON('catalogo.json', payload);
+  return payload;
+}
+function loadSettings() { return { ...DEFAULT_SETTINGS, ...readJSON('settings.json', {}) }; }
+function saveSettings(s) { writeJSON('settings.json', s); return s; }
+
+module.exports = { init, loadCatalog, saveCatalog, loadSettings, saveSettings, DEFAULT_SETTINGS };

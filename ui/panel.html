@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Etiquetas Aikon</title>
+  <link rel="stylesheet" href="panel.css" />
+  <!-- Librería QR (global window.qrcode), cargada localmente por CSP -->
+  <script src="../src/qrcode.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <h1>Etiquetas Aikon</h1>
+      <div class="topbar-actions">
+        <button id="btnActualizar" class="btn">Actualizar catálogo</button>
+        <span id="estadoCatalogo" class="muted"></span>
+      </div>
+    </header>
+
+    <section id="barraProgreso" class="progreso oculto">
+      <div class="progreso-txt"><span id="progresoLabel">Trabajando…</span></div>
+      <div class="progreso-bar"><div id="progresoFill"></div></div>
+      <button id="btnCancelar" class="btn btn-ghost">Cancelar</button>
+    </section>
+
+    <div class="layout">
+      <!-- Grilla -->
+      <main class="panel-grilla">
+        <div class="filtros">
+          <input id="buscar" type="search" placeholder="Buscar modelo o color…" />
+          <label class="chk"><input type="checkbox" id="soloSeleccionados" /> Solo seleccionados</label>
+          <span id="conteoVisible" class="muted"></span>
+        </div>
+        <div class="tabla-wrap">
+          <table class="tabla">
+            <thead>
+              <tr>
+                <th></th>
+                <th>Modelo</th>
+                <th>Color</th>
+                <th class="col-cant">Cantidad por talle</th>
+              </tr>
+            </thead>
+            <tbody id="filas"></tbody>
+          </table>
+          <div id="vacio" class="vacio">
+            <p>No hay catálogo todavía.</p>
+            <p class="muted">Tocá <strong>Actualizar catálogo</strong> para scrapear la tienda.</p>
+          </div>
+        </div>
+      </main>
+
+      <!-- Panel derecho: ajustes + preview + acción -->
+      <aside class="panel-lado">
+        <div class="card">
+          <h2>Etiqueta (Brother QL-800 · DK-22205 62mm)</h2>
+          <label>Ancho (mm)<input type="number" id="setAncho" min="10" max="120" /></label>
+          <label>Alto (mm)<input type="number" id="setAlto" min="10" max="200" /></label>
+          <label>Lado del QR (mm)<input type="number" id="setQr" min="10" max="80" /></label>
+          <label class="chk"><input type="checkbox" id="setArt" /> Mostrar Nº de artículo (ART)</label>
+          <label class="chk"><input type="checkbox" id="setPrecio" /> Mostrar precio</label>
+          <label class="chk"><input type="checkbox" id="setMarca" /> Mostrar marca</label>
+          <label>Texto de marca<input type="text" id="setMarcaTxt" /></label>
+        </div>
+
+        <div class="card">
+          <h2>Vista previa</h2>
+          <div id="preview" class="preview"></div>
+          <p class="muted preview-hint"></p>
+        </div>
+
+        <div class="card resumen">
+          <div class="resumen-linea">Ítems seleccionados: <strong id="resItems">0</strong></div>
+          <div class="resumen-linea">Etiquetas a imprimir: <strong id="resTotal">0</strong></div>
+          <button id="btnGenerar" class="btn btn-primary" disabled>Generar e imprimir</button>
+          <button id="btnPdf" class="btn btn-ghost" disabled>Vista de impresión (sin abrir diálogo)</button>
+        </div>
+
+        <div id="contador" class="card contador oculto">
+          <h2>Impresión</h2>
+          <div class="cont-linea ok">Generadas: <strong id="contOk">0</strong></div>
+          <div class="cont-linea fail">Fallaron: <strong id="contFail">0</strong></div>
+          <details id="detalleErrores" class="oculto">
+            <summary>Ver errores</summary>
+            <ul id="listaErrores"></ul>
+          </details>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Contenedor de impresión: oculto en pantalla, visible al imprimir -->
+  <div id="print-root" aria-hidden="true"></div>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

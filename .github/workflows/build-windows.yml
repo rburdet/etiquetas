@@ -1,0 +1,41 @@
+name: Build Windows installer
+
+# Compila el instalador .exe de la app de escritorio en una máquina Windows
+# (incluye el módulo nativo winax para b-PAC). Corre al pushear un tag v* o
+# manualmente desde la pestaña Actions.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Reconstruir winax (b-PAC) contra Electron
+        run: npm run rebuild
+
+      - name: Generar instalador NSIS
+        run: npm run dist
+
+      - name: Subir instalador como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Etiquetas-Aikon-Windows
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.blockmap
+          if-no-files-found: error

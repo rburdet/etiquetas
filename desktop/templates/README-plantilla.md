@@ -1,0 +1,48 @@
+# Plantilla de etiqueta para b-PAC (.lbx)
+
+La confirmación real por etiqueta (contar las que salieron / fallaron de verdad)
+usa **Brother b-PAC**, que imprime a partir de una plantilla `.lbx` diseñada en
+**P-touch Editor** (gratis, de Brother). Hay que crearla una vez.
+
+## 1. Instalar
+
+- **P-touch Editor** (para diseñar la etiqueta).
+- **b-PAC Client Component / SDK** (para que la app pueda imprimir vía COM).
+  Ambos se bajan del sitio de soporte de Brother para la QL-800.
+
+## 2. Crear la etiqueta
+
+1. Abrí P-touch Editor, elegí la impresora **QL-800** y el rollo **DK-22205
+   (62 mm continuo)**.
+2. Poné el tamaño/orientación como querés que salga (vertical, QR arriba).
+3. Agregá estos objetos y asignales **exactamente estos nombres** (clic derecho
+   sobre el objeto → *Propiedades* → pestaña de nombre del objeto, o el panel de
+   objetos). Los nombres deben coincidir con los de la app:
+
+   | Objeto            | Nombre   | Contenido que setea la app         |
+   |-------------------|----------|------------------------------------|
+   | Código de barras **QR** | `qr`     | la URL del producto+color          |
+   | Texto             | `modelo` | ej. `REMERA MARIN`                 |
+   | Texto             | `art`    | ej. `ART 104` (vacío si no hay SKU)|
+   | Texto             | `talle`  | ej. `TALLE "S"`                    |
+   | Texto             | `color`  | ej. `MARINO`                       |
+
+   > Si preferís otros nombres, cambialos en la app (ajustes → `fields`) para que
+   > coincidan.
+
+4. Para el objeto QR: tipo de código = **QR Code**, y dejá su texto vacío (la app
+   lo completa). Nivel de corrección M o Q.
+5. Guardá como `etiqueta.lbx`.
+
+## 3. Conectar en la app
+
+- Abrí la app → panel **Impresión** → pegá la ruta del `.lbx` en
+  **Plantilla .lbx**, marcá **Usar b-PAC** y elegí la impresora **QL-800**.
+- Listo: al imprimir, cada etiqueta se cuenta como impresa/fallida según lo que
+  reporte la impresora (sin papel, offline, etc.).
+
+## Sin b-PAC
+
+Si no instalás b-PAC (o no es Windows), la app usa **impresión silenciosa** con
+el diseño HTML propio: no necesita `.lbx`, pero el contador refleja el estado de
+*envío* de cada etiqueta, no la confirmación física.

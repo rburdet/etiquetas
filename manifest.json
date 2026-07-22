@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Etiquetas Aikon",
+  "version": "0.1.0",
+  "description": "Scrapea la tienda de Tiendanube, arma una grilla de productos/colores y genera etiquetas con QR para imprimir en Brother QL-800.",
+  "action": {
+    "default_title": "Abrir generador de etiquetas"
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://www.aikonxmayor.com/*",
+    "https://aikonxmayor.com/*"
+  ]
+}
