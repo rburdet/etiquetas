@@ -17,9 +17,11 @@ usa **Brother b-PAC**, que imprime a partir de una plantilla `.lbx` diseñada en
 2. Poné el tamaño/orientación como querés que salga. Orden recomendado
    (de arriba hacia abajo): **NOMBRE, TALLE, COLOR, Nº ARTÍCULO, y el QR abajo**
    (el QR puede ser chico, ~30-38 mm). El ancho es el del rollo de 62 mm.
-3. Agregá estos objetos y asignales **exactamente estos nombres** (clic derecho
-   sobre el objeto → *Propiedades* → pestaña de nombre del objeto, o el panel de
-   objetos). Los nombres deben coincidir con los de la app:
+3. Agregá estos objetos y asignales **exactamente estos nombres**. El nombre se
+   pone en el panel **"Propiedades extendidas"** (Extended Properties), la solapa
+   del **extremo derecho** de la pantalla: seleccioná el objeto y escribí el
+   nombre en la columna **"Nombre del objeto"**. (No es el diálogo normal de
+   propiedades.) Los nombres deben coincidir con los de la app:
 
    | Objeto            | Nombre   | Contenido que setea la app         |
    |-------------------|----------|------------------------------------|
@@ -32,8 +34,9 @@ usa **Brother b-PAC**, que imprime a partir de una plantilla `.lbx` diseñada en
    > Si preferís otros nombres, cambialos en la app (ajustes → `fields`) para que
    > coincidan.
 
-4. Para el objeto QR: tipo de código = **QR Code**, y dejá su texto vacío (la app
-   lo completa). Nivel de corrección M o Q.
+4. Para el objeto QR: **Insertar → Código de barras**, pestaña **Protocolo** =
+   **QR Code**. En la pestaña **Entrada/Datos** poné cualquier texto placeholder
+   (la app lo reemplaza por la URL al imprimir). Nivel de corrección M o Q.
 5. Guardá como `etiqueta.lbx`.
 
 ## 3. Conectar en la app
