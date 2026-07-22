@@ -19,4 +19,9 @@ contextBridge.exposeInMainWorld('api', {
   startPrint: (units, settings) => ipcRenderer.invoke('print:start', { units, settings }),
   cancelPrint: () => ipcRenderer.invoke('print:cancel'),
   onPrintProgress: (cb) => ipcRenderer.on('print:progress', (_e, d) => cb(d)),
+
+  // logs
+  log: (level, msg, extra) => ipcRenderer.invoke('log:renderer', { level, msg, extra }),
+  getLogPath: () => ipcRenderer.invoke('logs:path'),
+  openLogs: () => ipcRenderer.invoke('logs:open'),
 });

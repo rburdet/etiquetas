@@ -1,7 +1,8 @@
 // main.js — proceso principal de Electron.
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 
+const log = require('./logger');
 const store = require('./store');
 const scrape = require('./scrape');
 const bpac = require('./bpac');
@@ -24,10 +25,33 @@ function createWindow() {
   });
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  // diagnóstico: reenviar la consola del renderer al log de archivo
+  mainWindow.webContents.on('console-message', (_e, level, message, line, src) => {
+    const lv = level >= 3 ? 'error' : level === 2 ? 'warn' : 'info';
+    log[lv]('[console] ' + message, { line, src });
+  });
+  mainWindow.webContents.on('render-process-gone', (_e, d) => log.error('render-process-gone', d));
+  mainWindow.webContents.on('did-fail-load', (_e, code, desc, url) =>
+    log.error('did-fail-load', { code, desc, url }));
+  mainWindow.webContents.on('preload-error', (_e, p, err) =>
+    log.error('preload-error', { p, err: String(err) }));
+
+  // modo self-test: bootea, espera a que cargue y sale (para CI/verificación)
+  if (process.env.ETIQUETAS_SELFTEST === '1') {
+    mainWindow.webContents.once('did-finish-load', () => {
+      log.info('selftest: did-finish-load OK, cerrando en 2.5s');
+      setTimeout(() => app.quit(), 2500);
+    });
+  }
 }
 
 app.whenReady().then(() => {
-  store.init(app.getPath('userData'));
+  const userData = app.getPath('userData');
+  store.init(userData);
+  log.init(userData);
+  log.info('versiones', { electron: process.versions.electron, chrome: process.versions.chrome });
+  log.info('b-PAC disponible al inicio', bpac.isAvailable());
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -42,13 +66,25 @@ const send = (channel, payload) => {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 };
 
+// ---------- logs ----------
+ipcMain.handle('log:renderer', (_e, { level, msg, extra }) => {
+  const fn = log[level] || log.info;
+  fn('[renderer] ' + msg, extra);
+});
+ipcMain.handle('logs:path', () => log.getLogPath());
+ipcMain.handle('logs:open', async () => {
+  const r = await shell.openPath(log.getLogDir());
+  if (r) log.warn('no se pudo abrir carpeta de logs', r);
+  return log.getLogDir();
+});
+
 // ---------- settings / catálogo ----------
 ipcMain.handle('settings:load', () => store.loadSettings());
 ipcMain.handle('settings:save', (_e, s) => store.saveSettings(s));
 ipcMain.handle('catalog:load', () => store.loadCatalog());
 
 // ---------- scraping ----------
-ipcMain.handle('scrape:cancel', () => { stopScrape = true; });
+ipcMain.handle('scrape:cancel', () => { stopScrape = true; log.info('scrape cancelado por el usuario'); });
 
 ipcMain.handle('scrape:start', async () => {
   stopScrape = false;
@@ -58,61 +94,88 @@ ipcMain.handle('scrape:start', async () => {
     sitemapUrl: settings.sitemapUrl,
     concurrency: scrape.DEFAULT_CONFIG.concurrency,
   };
+  log.info('scrape:start', { sitemap: config.sitemapUrl });
 
-  const productos = await scrape.fetchSitemapProducts(config);
-  send('scrape:list', productos);
-  store.saveCatalog(productos);
+  try {
+    const productos = await scrape.fetchSitemapProducts(config);
+    log.info('sitemap parseado', { productos: productos.length });
+    send('scrape:list', productos);
+    store.saveCatalog(productos);
 
-  await scrape.runPool(
-    productos,
-    async (p, idx) => {
-      const e = await scrape.enrichProduct(p);
-      productos[idx] = e;
-      send('scrape:item', { index: idx, producto: e });
-      return e;
-    },
-    config.concurrency,
-    (prog) => send('scrape:progress', prog),
-    () => stopScrape
-  );
+    let fallos = 0;
+    await scrape.runPool(
+      productos,
+      async (p, idx) => {
+        const e = await scrape.enrichProduct(p);
+        productos[idx] = e;
+        send('scrape:item', { index: idx, producto: e });
+        return e;
+      },
+      config.concurrency,
+      (prog) => send('scrape:progress', prog),
+      () => stopScrape
+    );
 
-  const payload = store.saveCatalog(productos);
-  return payload;
+    fallos = productos.filter((p) => p && p._error).length;
+    if (fallos) {
+      log.warn('enriquecido con fallos', { fallos });
+      productos.filter((p) => p && p._error).slice(0, 20)
+        .forEach((p) => log.warn('  fallo enriquecido', { url: p.url, error: p._error }));
+    }
+    const payload = store.saveCatalog(productos);
+    log.info('scrape:done', { total: payload.total, fallos });
+    return payload;
+  } catch (e) {
+    log.error('scrape:start falló', e && e.stack ? e.stack : String(e));
+    throw e;
+  }
 });
 
 // ---------- impresoras ----------
 ipcMain.handle('printers:list', async () => {
   const out = { bpac: bpac.isAvailable(), bpacPrinters: [], sistema: [] };
-  try { out.bpacPrinters = bpac.listPrinters(); } catch (_) {}
+  try { out.bpacPrinters = bpac.listPrinters(); } catch (e) { log.warn('bpac.listPrinters falló', String(e)); }
   try {
     const list = await mainWindow.webContents.getPrintersAsync();
     out.sistema = list.map((p) => p.name);
-  } catch (_) {}
+  } catch (e) { log.warn('getPrintersAsync falló', String(e)); }
+  log.info('printers:list', out);
   return out;
 });
 
 // ---------- impresión ----------
-ipcMain.handle('print:cancel', () => { stopPrint = true; });
+ipcMain.handle('print:cancel', () => { stopPrint = true; log.info('impresión cancelada por el usuario'); });
 
 ipcMain.handle('print:start', async (_e, { units, settings }) => {
   stopPrint = false;
-  const usarBpac = settings.usarBpac && bpac.isAvailable() && settings.templatePath;
+  const usarBpac = settings.usarBpac && bpac.isAvailable() && !!settings.templatePath;
+  const modo = usarBpac ? 'bpac' : 'fallback';
+  log.info('print:start', {
+    modo, etiquetas: units.length, impresora: settings.printerName || '(predeterminada)',
+    template: settings.templatePath || null,
+  });
+
   const onProgress = (prog) => send('print:progress', prog);
   const shouldStop = () => stopPrint;
 
-  let resumen;
-  if (usarBpac) {
-    resumen = bpac.printBatch(
-      settings.templatePath,
-      units,
-      { printerName: settings.printerName, fields: settings.fields },
-      onProgress,
-      shouldStop
-    );
-    resumen.modo = 'bpac';
-  } else {
-    resumen = await fallback.printBatch(units, settings, onProgress, shouldStop);
-    resumen.modo = 'fallback';
+  try {
+    let resumen;
+    if (usarBpac) {
+      resumen = bpac.printBatch(
+        settings.templatePath, units,
+        { printerName: settings.printerName, fields: settings.fields },
+        onProgress, shouldStop
+      );
+    } else {
+      resumen = await fallback.printBatch(units, settings, onProgress, shouldStop);
+    }
+    resumen.modo = modo;
+    log.info('print:done', { modo, ok: resumen.ok, fail: resumen.fail });
+    (resumen.errores || []).slice(0, 30).forEach((er) =>
+      log.warn('  etiqueta fallida', { modelo: er.modelo, talle: er.talle, error: er.error }));
+    return resumen;
+  } catch (e) {
+    log.error('print:start falló', e && e.stack ? e.stack : String(e));
+    throw e;
   }
-  return resumen;
 });
