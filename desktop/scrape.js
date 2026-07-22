@@ -47,6 +47,33 @@ function fromSlug(url) {
   return { slug, tentativo: pretty };
 }
 
+// parsea todos los bloques JSON-LD de la página
+function ldJsonBlocks(html) {
+  const out = [];
+  const re = /<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g;
+  let m;
+  while ((m = re.exec(html))) {
+    try { out.push(JSON.parse(m[1].trim())); } catch (_) {}
+  }
+  return out;
+}
+
+// categoría desde el BreadcrumbList: nombres entre "Inicio" y el modelo
+function categoriaDe(blocks, modelo) {
+  const bc = blocks.find((b) => b && (b['@type'] === 'BreadcrumbList' ||
+    (b['@type'] === 'WebPage' && b.breadcrumb)));
+  const list = bc && (bc.itemListElement || (bc.breadcrumb && bc.breadcrumb.itemListElement));
+  if (!Array.isArray(list)) return [];
+  const nombres = list.map((it) => it.name || (it.item && it.item.name)).filter(Boolean);
+  const cat = [];
+  for (const n of nombres) {
+    if (/^inicio$/i.test(n)) continue;
+    if (n === modelo || n.startsWith(modelo) || /aikon sport/i.test(n)) break;
+    cat.push(n);
+  }
+  return cat;
+}
+
 // --- paso 1: sitemap (regex, sin DOMParser) ------------------------------
 
 async function fetchSitemapProducts(config = DEFAULT_CONFIG) {
@@ -107,6 +134,10 @@ async function enrichProduct(p) {
   const skuRe = new RegExp('"sku"\\s*:\\s*"([^"]+)"\\s*,\\s*"name"\\s*:\\s*"' + escapeRegex(modelo) + '[^"]*"');
   const sku = (html.match(skuRe) || [])[1] || null;
 
+  const blocks = ldJsonBlocks(html);
+  const categoria = categoriaDe(blocks, modelo);
+  const disponible = /"availability"\s*:\s*"[^"]*InStock/.test(html);
+
   return {
     ...p,
     modelo,
@@ -116,6 +147,9 @@ async function enrichProduct(p) {
     colores: [...colores],
     talles: [...talles],
     precio,
+    categoria,               // ej. ["WOMEN","REMERAS"]
+    categoriaStr: categoria.join(' / '),
+    disponible,              // true si al menos un talle está en stock
     enriquecido: true,
   };
 }

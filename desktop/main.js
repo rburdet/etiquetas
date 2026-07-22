@@ -98,6 +98,12 @@ const send = (channel, payload) => {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 };
 
+// evento operativo a Sentry (no solo errores): resúmenes de scrape/impresión
+function sentryEvent(msg, level, extra) {
+  if (!telemetriaOn || !Sentry) return;
+  try { Sentry.captureMessage(msg, { level, extra: extra || {} }); } catch (_) {}
+}
+
 // ---------- logs ----------
 ipcMain.handle('log:renderer', (_e, { level, msg, extra }) => {
   const fn = log[level] || log.info;
@@ -156,6 +162,7 @@ ipcMain.handle('scrape:start', async () => {
     }
     const payload = store.saveCatalog(productos);
     log.info('scrape:done', { total: payload.total, fallos });
+    sentryEvent(`Scrape OK: ${payload.total} productos (${fallos} fallos)`, fallos ? 'warning' : 'info', { total: payload.total, fallos });
     return payload;
   } catch (e) {
     log.error('scrape:start falló', e && e.stack ? e.stack : String(e));
@@ -205,6 +212,18 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
     log.info('print:done', { modo, ok: resumen.ok, fail: resumen.fail });
     (resumen.errores || []).slice(0, 30).forEach((er) =>
       log.warn('  etiqueta fallida', { modelo: er.modelo, talle: er.talle, error: er.error }));
+    // resumen operativo a Sentry (siempre, no solo si hay error)
+    const nota = modo === 'fallback' ? ' [fallback: no confirma impresión física]' : '';
+    sentryEvent(
+      `Impresión ${modo}: ${resumen.ok} ok / ${resumen.fail} fallidas${nota}`,
+      resumen.fail > 0 ? 'error' : 'info',
+      {
+        modo, etiquetas: units.length,
+        impresora: settings.printerName || '(predeterminada)',
+        template: settings.templatePath || null,
+        errores: (resumen.errores || []).slice(0, 10),
+      }
+    );
     return resumen;
   } catch (e) {
     log.error('print:start falló', e && e.stack ? e.stack : String(e));
