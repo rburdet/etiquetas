@@ -33,6 +33,9 @@ const DEFAULT_SETTINGS = {
   usarBpac: true, // si hay b-PAC, usarlo; si no, fallback
   templatePath: '', // ruta al .lbx
   fields: { qr: 'qr', modelo: 'modelo', art: 'art', talle: 'talle', color: 'color' },
+  // telemetría (Sentry)
+  telemetria: true, // enviar reportes de error; se puede desactivar (aplica al reiniciar)
+  sentryDsn: 'https://fbe540380bcc46718c207e347c9e0f92@o4511779400384512.ingest.us.sentry.io/4511779402088448',
 };
 
 function loadCatalog() { return readJSON('catalogo.json', null); }

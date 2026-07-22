@@ -6,6 +6,9 @@ const path = require('path');
 
 let logDir = '.';
 let logFile = null;
+let errorSink = null; // opcional: recibe (msg, extra) por cada error (ej. Sentry)
+
+function setErrorSink(fn) { errorSink = fn; }
 
 function init(userData) {
   logDir = path.join(userData, 'logs');
@@ -38,6 +41,9 @@ function write(level, msg, extra) {
   try { if (logFile) fs.appendFileSync(logFile, line + '\n'); } catch (_) {}
   const c = level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.log;
   c(line);
+  if (level === 'ERROR' && errorSink) {
+    try { errorSink(msg, extra); } catch (_) {}
+  }
 }
 
 const info = (m, e) => write('INFO', m, e);
@@ -45,7 +51,7 @@ const warn = (m, e) => write('WARN', m, e);
 const error = (m, e) => write('ERROR', m, e);
 
 module.exports = {
-  init, info, warn, error,
+  init, info, warn, error, setErrorSink,
   getLogPath: () => logFile,
   getLogDir: () => logDir,
 };

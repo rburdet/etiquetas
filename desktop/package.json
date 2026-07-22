@@ -11,9 +11,12 @@
     "dist": "electron-builder --win"
   },
   "devDependencies": {
-    "electron": "^31.3.0",
     "@electron/rebuild": "^3.6.0",
+    "electron": "^31.3.0",
     "electron-builder": "^24.13.3"
+  },
+  "dependencies": {
+    "@sentry/electron": "^5.12.0"
   },
   "optionalDependencies": {
     "winax": "^3.4.2"
@@ -21,7 +24,11 @@
   "build": {
     "appId": "com.aikon.etiquetas",
     "productName": "Etiquetas Aikon",
-    "files": ["**/*", "!*.md", "!templates/**"],
+    "files": [
+      "**/*",
+      "!*.md",
+      "!templates/**"
+    ],
     "win": {
       "target": "nsis"
     },

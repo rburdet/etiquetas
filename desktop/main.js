@@ -8,9 +8,40 @@ const scrape = require('./scrape');
 const bpac = require('./bpac');
 const fallback = require('./print-fallback');
 
+let Sentry = null;
+try { Sentry = require('@sentry/electron/main'); } catch (_) { Sentry = null; }
+
 let mainWindow = null;
 let stopScrape = false;
 let stopPrint = false;
+let telemetriaOn = false;
+
+// Inicializa Sentry solo si el usuario tiene telemetría activada (opt-out real:
+// si está apagada, ni se inicializa y no sale nada de la máquina).
+function initTelemetria(settings) {
+  telemetriaOn = !!settings.telemetria;
+  if (!telemetriaOn || !settings.sentryDsn || !Sentry) {
+    log.info('telemetría desactivada o sin DSN', { telemetria: telemetriaOn, sdk: !!Sentry });
+    return;
+  }
+  try {
+    Sentry.init({
+      dsn: settings.sentryDsn,
+      release: 'etiquetas-aikon@' + app.getVersion(),
+      environment: app.isPackaged ? 'production' : 'dev',
+    });
+    // cada log.error se envía a Sentry como evento con contexto
+    log.setErrorSink((msg, extra) => {
+      Sentry.captureMessage(msg, {
+        level: 'error',
+        extra: extra && typeof extra === 'object' ? extra : { detalle: extra },
+      });
+    });
+    log.info('Sentry inicializado', { release: app.getVersion() });
+  } catch (e) {
+    log.warn('Sentry init falló', String(e));
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -50,6 +81,7 @@ app.whenReady().then(() => {
   const userData = app.getPath('userData');
   store.init(userData);
   log.init(userData);
+  initTelemetria(store.loadSettings());
   log.info('versiones', { electron: process.versions.electron, chrome: process.versions.chrome });
   log.info('b-PAC disponible al inicio', bpac.isAvailable());
   createWindow();
