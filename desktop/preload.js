@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (s) => ipcRenderer.invoke('settings:save', s),
   loadCatalog: () => ipcRenderer.invoke('catalog:load'),
+  getHistory: () => ipcRenderer.invoke('history:get'),
 
   // scraping
   startScrape: () => ipcRenderer.invoke('scrape:start'),

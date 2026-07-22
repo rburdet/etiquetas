@@ -116,10 +116,11 @@ ipcMain.handle('logs:open', async () => {
   return log.getLogDir();
 });
 
-// ---------- settings / catálogo ----------
+// ---------- settings / catálogo / historial ----------
 ipcMain.handle('settings:load', () => store.loadSettings());
 ipcMain.handle('settings:save', (_e, s) => store.saveSettings(s));
 ipcMain.handle('catalog:load', () => store.loadCatalog());
+ipcMain.handle('history:get', () => store.loadHistory());
 
 // ---------- scraping ----------
 ipcMain.handle('scrape:cancel', () => { stopScrape = true; log.info('scrape cancelado por el usuario'); });
@@ -210,6 +211,11 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
     }
     resumen.modo = modo;
     log.info('print:done', { modo, ok: resumen.ok, fail: resumen.fail });
+    store.addHistory({
+      fecha: new Date().toISOString(),
+      modo, total: units.length, ok: resumen.ok, fail: resumen.fail,
+      impresora: settings.printerName || '(predeterminada)',
+    });
     (resumen.errores || []).slice(0, 30).forEach((er) =>
       log.warn('  etiqueta fallida', { modelo: er.modelo, talle: er.talle, error: er.error }));
     // resumen operativo a Sentry (siempre, no solo si hay error)

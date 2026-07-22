@@ -14,7 +14,9 @@ usa **Brother b-PAC**, que imprime a partir de una plantilla `.lbx` diseñada en
 
 1. Abrí P-touch Editor, elegí la impresora **QL-800** y el rollo **DK-22205
    (62 mm continuo)**.
-2. Poné el tamaño/orientación como querés que salga (vertical, QR arriba).
+2. Poné el tamaño/orientación como querés que salga. Orden recomendado
+   (de arriba hacia abajo): **NOMBRE, TALLE, COLOR, Nº ARTÍCULO, y el QR abajo**
+   (el QR puede ser chico, ~30-38 mm). El ancho es el del rollo de 62 mm.
 3. Agregá estos objetos y asignales **exactamente estos nombres** (clic derecho
    sobre el objeto → *Propiedades* → pestaña de nombre del objeto, o el panel de
    objetos). Los nombres deben coincidir con los de la app:

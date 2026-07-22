@@ -12,6 +12,7 @@
       <h1>Etiquetas Aikon</h1>
       <div class="topbar-actions">
         <button id="btnActualizar" class="btn">Actualizar catálogo</button>
+        <button id="btnLogs" class="btn btn-ghost" title="Abrir carpeta de logs">Logs</button>
         <span id="estadoCatalogo" class="muted"></span>
       </div>
     </header>
@@ -26,14 +27,16 @@
       <main class="panel-grilla">
         <div class="filtros">
           <input id="buscar" type="search" placeholder="Buscar modelo o color…" />
+          <select id="filtroCategoria"><option value="">Todas las categorías</option></select>
           <label class="chk"><input type="checkbox" id="soloSeleccionados" /> Solo seleccionados</label>
+          <label class="chk"><input type="checkbox" id="ocultarSinStock" /> Ocultar sin stock</label>
           <span id="conteoVisible" class="muted"></span>
         </div>
         <div class="tabla-wrap">
           <table class="tabla">
             <thead>
               <tr>
-                <th></th><th>Modelo</th><th>Color</th><th class="col-cant">Cantidad por talle</th>
+                <th></th><th>Modelo</th><th>Color</th><th>Categoría</th><th class="col-cant">Cantidad por talle</th>
               </tr>
             </thead>
             <tbody id="filas"></tbody>
@@ -47,28 +50,14 @@
 
       <aside class="panel-lado">
         <div class="card">
-          <h2>Etiqueta (QL-800 · DK-22205 62mm)</h2>
-          <label>Ancho (mm)<input type="number" id="setAncho" min="10" max="120" /></label>
-          <label>Alto (mm)<input type="number" id="setAlto" min="10" max="200" /></label>
-          <label>Lado del QR (mm)<input type="number" id="setQr" min="10" max="80" /></label>
-          <label class="chk"><input type="checkbox" id="setArt" /> Mostrar Nº de artículo (ART)</label>
-          <label class="chk"><input type="checkbox" id="setPrecio" /> Mostrar precio</label>
-          <label class="chk"><input type="checkbox" id="setMarca" /> Mostrar marca</label>
-          <label>Texto de marca<input type="text" id="setMarcaTxt" /></label>
-        </div>
-
-        <div class="card">
           <h2>Impresión</h2>
           <div id="bpacEstado" class="muted"></div>
           <label>Impresora<select id="selPrinter"></select></label>
-          <label class="chk"><input type="checkbox" id="setUsarBpac" /> Usar b-PAC (confirmación real por etiqueta)</label>
-          <label>Plantilla .lbx (b-PAC)<input type="text" id="setTemplate" placeholder="C:\\ruta\\etiqueta.lbx" /></label>
-        </div>
-
-        <div class="card">
-          <h2>Vista previa</h2>
-          <div id="preview" class="preview"></div>
-          <p class="muted preview-hint"></p>
+          <details class="avanzado">
+            <summary>Opciones avanzadas</summary>
+            <label class="chk"><input type="checkbox" id="setUsarBpac" /> Usar b-PAC (confirmación real por etiqueta)</label>
+            <label>Plantilla .lbx (b-PAC)<input type="text" id="setTemplate" placeholder="C:\\ruta\\etiqueta.lbx" /></label>
+          </details>
         </div>
 
         <div class="card resumen">
@@ -89,13 +78,22 @@
         </div>
 
         <div class="card">
-          <h2>Diagnóstico</h2>
-          <label class="chk"><input type="checkbox" id="setTelemetria" /> Enviar reportes de error (Sentry)</label>
-          <p class="muted" style="margin: 4px 0 10px;">Ayuda a detectar problemas a distancia. Cambiar esto aplica al reiniciar la app.</p>
-          <button id="btnLogs" class="btn btn-ghost">Abrir carpeta de logs</button>
-          <p class="muted" id="logPath" style="word-break: break-all; margin: 8px 0 0;"></p>
+          <h2>Historial de impresiones</h2>
+          <ul id="historial" class="historial"><li class="muted">Sin impresiones todavía.</li></ul>
         </div>
       </aside>
+    </div>
+  </div>
+
+  <!-- modal de vista previa por producto -->
+  <div id="previewModal" class="modal oculto">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="modalTitulo"></span>
+        <button id="modalClose" class="btn btn-ghost">Cerrar</button>
+      </div>
+      <div id="modalPreview" class="preview"></div>
+      <p class="muted" id="modalHint"></p>
     </div>
   </div>
 

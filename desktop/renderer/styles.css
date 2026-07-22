@@ -154,6 +154,35 @@ body {
 /* preview: el label se muestra con un borde para verlo */
 .preview .label { border: 1px solid var(--border); }
 
+/* ---------- extras UI ---------- */
+.tabla .thumb { cursor: pointer; }
+.badge-stock {
+  display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px;
+  background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 600; vertical-align: middle;
+}
+.cat-cell { font-size: 12px; }
+#filtroCategoria { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #fff; }
+.avanzado { margin-top: 8px; }
+.avanzado summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.avanzado label { margin-top: 8px; }
+
+.historial { list-style: none; margin: 0; padding: 0; font-size: 12px; max-height: 240px; overflow: auto; }
+.historial li { padding: 6px 0; border-bottom: 1px solid #eef0f3; }
+.historial li:last-child { border-bottom: none; }
+.historial .h-fecha { color: var(--muted); }
+.historial .ok { color: var(--ok); font-weight: 600; }
+.historial .fail { color: var(--fail); font-weight: 600; }
+
+/* modal de vista previa */
+.modal {
+  position: fixed; inset: 0; background: rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; z-index: 100;
+}
+.modal-box { background: #fff; border-radius: 12px; padding: 16px; max-width: 90vw; max-height: 90vh; overflow: auto; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.modal-head span { font-weight: 600; }
+.modal .preview { border: 1px dashed var(--border); border-radius: 8px; padding: 12px; display: flex; justify-content: center; background: #fafbfc; }
+
 /* ---------- impresión ---------- */
 #print-root { display: none; }
 

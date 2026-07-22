@@ -47,4 +47,17 @@ function saveCatalog(productos) {
 function loadSettings() { return { ...DEFAULT_SETTINGS, ...readJSON('settings.json', {}) }; }
 function saveSettings(s) { writeJSON('settings.json', s); return s; }
 
-module.exports = { init, loadCatalog, saveCatalog, loadSettings, saveSettings, DEFAULT_SETTINGS };
+// --- historial de impresiones ---
+function loadHistory() { return readJSON('historial.json', []); }
+function addHistory(entrada) {
+  const hist = loadHistory();
+  hist.unshift(entrada); // más reciente primero
+  const recortado = hist.slice(0, 200);
+  writeJSON('historial.json', recortado);
+  return recortado;
+}
+
+module.exports = {
+  init, loadCatalog, saveCatalog, loadSettings, saveSettings,
+  loadHistory, addHistory, DEFAULT_SETTINGS,
+};
