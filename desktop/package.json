@@ -27,7 +27,12 @@
     "files": [
       "**/*",
       "!*.md",
-      "!templates/**"
+      "!templates/**",
+      "!vendor/**"
+    ],
+    "extraResources": [
+      { "from": "templates", "to": "templates", "filter": ["*.lbx"] },
+      { "from": "vendor/bpac", "to": "bpac", "filter": ["*.exe", "*.msi"] }
     ],
     "win": {
       "target": "nsis"

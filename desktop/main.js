@@ -1,6 +1,7 @@
 // main.js — proceso principal de Electron.
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 const log = require('./logger');
 const store = require('./store');
@@ -98,6 +99,23 @@ const send = (channel, payload) => {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 };
 
+// recursos empaquetados (extraResources): en dev viven junto a main.js;
+// en la app instalada, en process.resourcesPath.
+function resourceDir(sub) {
+  const base = app.isPackaged ? process.resourcesPath : __dirname;
+  return path.join(base, sub);
+}
+function primerArchivo(dir, re) {
+  try {
+    const n = fs.readdirSync(dir).find((f) => re.test(f));
+    return n ? path.join(dir, n) : null;
+  } catch (_) { return null; }
+}
+// plantilla .lbx incluida por defecto (si el usuario no eligió otra)
+function defaultTemplatePath() { return primerArchivo(resourceDir('templates'), /\.lbx$/i); }
+// instalador de b-PAC embebido (para el botón "Instalar b-PAC")
+function bpacInstallerPath() { return primerArchivo(resourceDir('bpac'), /\.(exe|msi)$/i); }
+
 // evento operativo a Sentry (no solo errores): resúmenes de scrape/impresión
 function sentryEvent(msg, level, extra) {
   if (!telemetriaOn || !Sentry) return;
@@ -130,6 +148,24 @@ ipcMain.handle('dialog:pick-template', async () => {
     properties: ['openFile'],
   });
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+
+// plantilla efectiva (la elegida, o la incluida por defecto)
+ipcMain.handle('template:effective', () => {
+  const settings = store.loadSettings();
+  const elegida = settings.templatePath || '';
+  const def = defaultTemplatePath();
+  return { path: elegida || def || '', esDefault: !elegida && !!def };
+});
+
+// b-PAC: ¿hay instalador embebido? / correr el instalador
+ipcMain.handle('bpac:installer-available', () => !!bpacInstallerPath());
+ipcMain.handle('bpac:install', async () => {
+  const p = bpacInstallerPath();
+  if (!p) return { ok: false, error: 'El instalador de b-PAC no está incluido en este build.' };
+  log.info('lanzando instalador de b-PAC', { p });
+  const err = await shell.openPath(p); // dispara UAC
+  return { ok: !err, error: err || null };
 });
 
 // ---------- scraping ----------
@@ -198,11 +234,12 @@ ipcMain.handle('print:cancel', () => { stopPrint = true; log.info('impresión ca
 
 ipcMain.handle('print:start', async (_e, { units, settings }) => {
   stopPrint = false;
-  const usarBpac = settings.usarBpac && bpac.isAvailable() && !!settings.templatePath;
+  const template = settings.templatePath || defaultTemplatePath();
+  const usarBpac = settings.usarBpac && bpac.isAvailable() && !!template;
   const modo = usarBpac ? 'bpac' : 'fallback';
   log.info('print:start', {
     modo, etiquetas: units.length, impresora: settings.printerName || '(predeterminada)',
-    template: settings.templatePath || null,
+    template: template || null,
   });
 
   const onProgress = (prog) => send('print:progress', prog);
@@ -212,7 +249,7 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
     let resumen;
     if (usarBpac) {
       resumen = bpac.printBatch(
-        settings.templatePath, units,
+        template, units,
         { printerName: settings.printerName, fields: settings.fields, corteAuto: settings.corteAuto },
         onProgress, shouldStop
       );
@@ -236,7 +273,7 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
       {
         modo, etiquetas: units.length,
         impresora: settings.printerName || '(predeterminada)',
-        template: settings.templatePath || null,
+        template: template || null,
         errores: (resumen.errores || []).slice(0, 10),
       }
     );

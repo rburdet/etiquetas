@@ -77,6 +77,15 @@ function cablearEventos() {
     await window.api.saveSettings(settings);
     mostrarPlantilla();
   });
+  $('btnInstalarBpac').addEventListener('click', async () => {
+    const msg = $('bpacInstallMsg');
+    msg.classList.remove('oculto');
+    msg.textContent = 'Abriendo el instalador de b-PAC…';
+    const r = await window.api.installBpac();
+    msg.textContent = r.ok
+      ? 'Se abrió el instalador. Seguí los pasos, y cuando termine, cerrá y volvé a abrir esta app.'
+      : 'No se pudo abrir el instalador: ' + (r.error || 'desconocido');
+  });
 }
 
 function volcarSettingsAInputs() {
@@ -84,12 +93,19 @@ function volcarSettingsAInputs() {
   mostrarPlantilla();
 }
 
-function mostrarPlantilla() {
-  const ruta = settings.templatePath || '';
-  const nombre = ruta ? ruta.split(/[\\/]/).pop() : '(ninguna)';
+async function mostrarPlantilla() {
   const el = $('templatePathLabel');
-  el.textContent = nombre;
-  el.title = ruta;
+  const eff = await window.api.effectiveTemplate();
+  if (settings.templatePath) {
+    el.textContent = settings.templatePath.split(/[\\/]/).pop();
+    el.title = settings.templatePath;
+  } else if (eff && eff.path) {
+    el.textContent = eff.path.split(/[\\/]/).pop() + ' (incluida)';
+    el.title = eff.path;
+  } else {
+    el.textContent = '(ninguna)';
+    el.title = '';
+  }
 }
 
 // ---------- IPC (eventos del main) ----------
@@ -142,6 +158,12 @@ async function cargarImpresoras() {
   $('bpacEstado').textContent = info.bpac
     ? '✓ b-PAC detectado — confirmación real por etiqueta'
     : '• b-PAC no detectado — impresión silenciosa (estado por envío)';
+
+  // botón "Instalar b-PAC": solo si no está detectado y hay instalador embebido
+  const btn = $('btnInstalarBpac');
+  const hayInstalador = await window.api.bpacInstallerAvailable();
+  if (!info.bpac && hayInstalador) btn.classList.remove('oculto');
+  else btn.classList.add('oculto');
 }
 
 // ---------- historial ----------
