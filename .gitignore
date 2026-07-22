@@ -13,3 +13,6 @@ npm-debug.log*
 
 # temporales
 *.tmp
+
+# la plantilla de etiqueta se crea en P-touch, no se versiona
+*.lbx

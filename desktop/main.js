@@ -111,8 +111,6 @@ function primerArchivo(dir, re) {
     return n ? path.join(dir, n) : null;
   } catch (_) { return null; }
 }
-// plantilla .lbx incluida por defecto (si el usuario no eligió otra)
-function defaultTemplatePath() { return primerArchivo(resourceDir('templates'), /\.lbx$/i); }
 // instalador de b-PAC embebido (para el botón "Instalar b-PAC")
 function bpacInstallerPath() { return primerArchivo(resourceDir('bpac'), /\.(exe|msi)$/i); }
 
@@ -148,14 +146,6 @@ ipcMain.handle('dialog:pick-template', async () => {
     properties: ['openFile'],
   });
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
-});
-
-// plantilla efectiva (la elegida, o la incluida por defecto)
-ipcMain.handle('template:effective', () => {
-  const settings = store.loadSettings();
-  const elegida = settings.templatePath || '';
-  const def = defaultTemplatePath();
-  return { path: elegida || def || '', esDefault: !elegida && !!def };
 });
 
 // b-PAC: ¿hay instalador embebido? / correr el instalador
@@ -234,7 +224,7 @@ ipcMain.handle('print:cancel', () => { stopPrint = true; log.info('impresión ca
 
 ipcMain.handle('print:start', async (_e, { units, settings }) => {
   stopPrint = false;
-  const template = settings.templatePath || defaultTemplatePath();
+  const template = settings.templatePath;
   const usarBpac = settings.usarBpac && bpac.isAvailable() && !!template;
   const modo = usarBpac ? 'bpac' : 'fallback';
   log.info('print:start', {

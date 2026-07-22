@@ -8,7 +8,6 @@ contextBridge.exposeInMainWorld('api', {
   loadCatalog: () => ipcRenderer.invoke('catalog:load'),
   getHistory: () => ipcRenderer.invoke('history:get'),
   pickTemplate: () => ipcRenderer.invoke('dialog:pick-template'),
-  effectiveTemplate: () => ipcRenderer.invoke('template:effective'),
   bpacInstallerAvailable: () => ipcRenderer.invoke('bpac:installer-available'),
   installBpac: () => ipcRenderer.invoke('bpac:install'),
 

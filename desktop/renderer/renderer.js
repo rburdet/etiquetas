@@ -93,19 +93,11 @@ function volcarSettingsAInputs() {
   mostrarPlantilla();
 }
 
-async function mostrarPlantilla() {
+function mostrarPlantilla() {
   const el = $('templatePathLabel');
-  const eff = await window.api.effectiveTemplate();
-  if (settings.templatePath) {
-    el.textContent = settings.templatePath.split(/[\\/]/).pop();
-    el.title = settings.templatePath;
-  } else if (eff && eff.path) {
-    el.textContent = eff.path.split(/[\\/]/).pop() + ' (incluida)';
-    el.title = eff.path;
-  } else {
-    el.textContent = '(ninguna)';
-    el.title = '';
-  }
+  const ruta = settings.templatePath || '';
+  el.textContent = ruta ? ruta.split(/[\\/]/).pop() : '(ninguna — elegí tu .lbx)';
+  el.title = ruta;
 }
 
 // ---------- IPC (eventos del main) ----------
