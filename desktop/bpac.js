@@ -76,6 +76,12 @@ function printBatch(templatePath, units, opts = {}, onProgress, shouldStop) {
   const fields = { ...DEFAULT_FIELDS, ...(opts.fields || {}) };
   const printerName = opts.printerName || null;
   const copies = opts.copies || 1;
+  // flags de corte de b-PAC (PrintOptionConstants):
+  //   bpoAutoCut = 0x1        -> corta cada etiqueta
+  //   bpoChainPrint = 0x400   -> tira continua, sin cortar entre etiquetas
+  const BPO_AUTOCUT = 0x1;
+  const BPO_CHAINPRINT = 0x400;
+  const printOption = opts.corteAuto === false ? BPO_CHAINPRINT : BPO_AUTOCUT;
 
   const doc = new winax.Object('bpac.Document');
   if (!doc.Open(templatePath)) {
@@ -102,7 +108,7 @@ function printBatch(templatePath, units, opts = {}, onProgress, shouldStop) {
       setText(doc, fields.talle, u.talle ? 'TALLE "' + u.talle + '"' : '');
       setText(doc, fields.color, u.color);
 
-      if (!doc.StartPrint('', 0)) throw new Error('StartPrint falló (impresora offline / sin papel?)');
+      if (!doc.StartPrint('', printOption)) throw new Error('StartPrint falló (impresora offline / sin papel?)');
       if (!doc.PrintOut(copies, 0)) {
         try { doc.EndPrint(); } catch (_) {}
         throw new Error('PrintOut falló');

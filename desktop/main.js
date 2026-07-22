@@ -203,7 +203,7 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
     if (usarBpac) {
       resumen = bpac.printBatch(
         settings.templatePath, units,
-        { printerName: settings.printerName, fields: settings.fields },
+        { printerName: settings.printerName, fields: settings.fields, corteAuto: settings.corteAuto },
         onProgress, shouldStop
       );
     } else {

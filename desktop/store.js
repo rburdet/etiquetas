@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = {
   printerName: '', // vacío = predeterminada
   usarBpac: true, // si hay b-PAC, usarlo; si no, fallback
   templatePath: '', // ruta al .lbx
+  corteAuto: true, // b-PAC: cortar cada etiqueta (false = tira continua/chain print)
   fields: { qr: 'qr', modelo: 'modelo', art: 'art', talle: 'talle', color: 'color' },
   // telemetría (Sentry)
   telemetria: true, // enviar reportes de error; se puede desactivar (aplica al reiniciar)
