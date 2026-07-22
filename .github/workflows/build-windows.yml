@@ -1,13 +1,16 @@
 name: Build Windows installer
 
-# Compila el instalador .exe de la app de escritorio en una máquina Windows
-# (incluye el módulo nativo winax para b-PAC). Corre al pushear un tag v* o
-# manualmente desde la pestaña Actions.
+# Compila el instalador .exe en Windows (incluye winax para b-PAC), le pone una
+# versión automática, lo sube como artefacto y crea un GitHub Release con el .exe
+# como asset descargable. Corre al pushear un tag v* o manualmente desde Actions.
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch: {}
+
+permissions:
+  contents: write   # necesario para crear el Release y subir assets
 
 jobs:
   build:
@@ -22,6 +25,20 @@ jobs:
         with:
           node-version: '20'
 
+      # Versión automática: si fue un tag v*, usa esa; si no, 0.1.<run_number>.
+      # Queda reflejada en el nombre del .exe, el tag del Release y en Sentry.
+      - name: Fijar versión
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="0.1.${{ github.run_number }}"
+          fi
+          echo "Versión: $V"
+          npm version "$V" --no-git-tag-version --allow-same-version
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+
       - name: Instalar dependencias
         run: npm install
 
@@ -34,8 +51,21 @@ jobs:
       - name: Subir instalador como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: Etiquetas-Aikon-Windows
+          name: Etiquetas-Aikon-Windows-v${{ env.APP_VERSION }}
           path: |
             desktop/dist/*.exe
             desktop/dist/*.blockmap
           if-no-files-found: error
+
+      - name: Crear Release y subir el .exe
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: Etiquetas Aikon v${{ env.APP_VERSION }}
+          draft: false
+          prerelease: false
+          files: |
+            desktop/dist/*.exe
+            desktop/dist/*.blockmap
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
