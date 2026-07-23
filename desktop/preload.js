@@ -24,6 +24,12 @@ contextBridge.exposeInMainWorld('api', {
   cancelPrint: () => ipcRenderer.invoke('print:cancel'),
   onPrintProgress: (cb) => ipcRenderer.on('print:progress', (_e, d) => cb(d)),
 
+  // versión / updates manuales
+  getVersion: () => ipcRenderer.invoke('app:version'),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateDownloaded: (cb) => ipcRenderer.on('update:downloaded', (_e, d) => cb(d)),
+
   // logs
   log: (level, msg, extra) => ipcRenderer.invoke('log:renderer', { level, msg, extra }),
   getLogPath: () => ipcRenderer.invoke('logs:path'),

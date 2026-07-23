@@ -27,6 +27,8 @@ async function init() {
   cablearEventos();
   cablearIPC();
 
+  try { $('appVersion').textContent = await window.api.getVersion(); } catch (_) {}
+
   const guardado = await window.api.loadCatalog();
   if (guardado && guardado.productos && guardado.productos.length) {
     productos = guardado.productos;
@@ -43,8 +45,30 @@ async function init() {
 
 // ---------- eventos UI ----------
 function cablearEventos() {
+  // solapas
+  for (const btn of document.querySelectorAll('.tab-btn')) {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('activa', b === btn));
+      document.querySelectorAll('.tab-pane').forEach((p) =>
+        p.classList.toggle('activa', p.id === 'tab-' + btn.dataset.tab));
+      if (btn.dataset.tab === 'historial') cargarHistorial();
+    });
+  }
+
   $('btnActualizar').addEventListener('click', actualizarCatalogo);
   $('btnLogs').addEventListener('click', () => window.api.openLogs());
+
+  // updates manuales
+  $('btnBuscarUpdate').addEventListener('click', async () => {
+    const est = $('updateEstado');
+    est.textContent = 'Buscando…';
+    const r = await window.api.checkUpdate();
+    if (r.estado === 'al-dia') est.textContent = 'Estás en la última versión.';
+    else if (r.estado === 'disponible') est.textContent = `Hay una versión nueva (${r.version}). Descargando…`;
+    else if (r.estado === 'dev') est.textContent = 'No disponible en modo desarrollo.';
+    else est.textContent = 'No se pudo buscar actualizaciones. Probá más tarde.';
+  });
+  $('btnInstalarUpdate').addEventListener('click', () => window.api.installUpdate());
   $('btnCancelar').addEventListener('click', () => {
     if (imprimiendo) window.api.cancelPrint();
     else window.api.cancelScrape();
@@ -80,11 +104,11 @@ function cablearEventos() {
   $('btnInstalarBpac').addEventListener('click', async () => {
     const msg = $('bpacInstallMsg');
     msg.classList.remove('oculto');
-    msg.textContent = 'Abriendo el instalador de b-PAC…';
+    msg.textContent = 'Abriendo el instalador…';
     const r = await window.api.installBpac();
     msg.textContent = r.ok
       ? 'Se abrió el instalador. Seguí los pasos, y cuando termine, cerrá y volvé a abrir esta app.'
-      : 'No se pudo abrir el instalador: ' + (r.error || 'desconocido');
+      : 'No se pudo abrir el instalador. Probá de nuevo o avisanos.';
   });
 }
 
@@ -96,16 +120,27 @@ function volcarSettingsAInputs() {
 function mostrarPlantilla() {
   const el = $('templatePathLabel');
   const ruta = settings.templatePath || '';
-  el.textContent = ruta ? ruta.split(/[\\/]/).pop() : '(ninguna — elegí tu .lbx)';
+  el.textContent = ruta ? ruta.split(/[\\/]/).pop() : '(ninguna elegida)';
   el.title = ruta;
 }
 
 // ---------- IPC (eventos del main) ----------
+let catTimer = null;
 function cablearIPC() {
   window.api.onScrapeList((lista) => { productos = lista; renderGrilla(); });
-  window.api.onScrapeItem(({ index, producto }) => { productos[index] = producto; actualizarFila(producto); });
+  window.api.onScrapeItem(({ index, producto }) => {
+    productos[index] = producto;
+    actualizarFila(producto);
+    // repobla el filtro de categorías a medida que van llegando (debounced)
+    clearTimeout(catTimer);
+    catTimer = setTimeout(poblarCategorias, 800);
+  });
+  window.api.onUpdateDownloaded(({ version }) => {
+    $('updateEstado').textContent = `Versión ${version || 'nueva'} descargada.`;
+    $('btnInstalarUpdate').classList.remove('oculto');
+  });
   window.api.onScrapeProgress(({ done, total, ok, fail }) => {
-    mostrarProgreso(`Enriqueciendo ${done}/${total} (ok ${ok} · fallos ${fail})`, done / total);
+    mostrarProgreso(`Cargando productos ${done}/${total}` + (fail ? ` (${fail} con error)` : ''), done / total);
   });
   window.api.onPrintProgress(({ done, total, ok, fail }) => {
     mostrarContador(ok, fail, `${done}/${total}`);
@@ -120,8 +155,8 @@ async function actualizarCatalogo() {
   try {
     const payload = await window.api.startScrape();
     productos = payload.productos;
+    renderGrilla();
     poblarCategorias();
-    aplicarFiltro();
     $('estadoCatalogo').textContent =
       `${payload.total} productos · actualizado ${new Date(payload.fecha).toLocaleString('es-AR')}`;
   } catch (e) {
@@ -148,10 +183,10 @@ async function cargarImpresoras() {
     sel.appendChild(o);
   }
   $('bpacEstado').textContent = info.bpac
-    ? '✓ b-PAC detectado — confirmación real por etiqueta'
-    : '• b-PAC no detectado — impresión silenciosa (estado por envío)';
+    ? '✓ Impresión directa lista'
+    : 'La impresión directa no está configurada. Instalá el componente de impresión y elegí una plantilla.';
 
-  // botón "Instalar b-PAC": solo si no está detectado y hay instalador embebido
+  // botón de instalación: solo si falta el componente y hay instalador embebido
   const btn = $('btnInstalarBpac');
   const hayInstalador = await window.api.bpacInstallerAvailable();
   if (!info.bpac && hayInstalador) btn.classList.remove('oculto');
@@ -160,16 +195,40 @@ async function cargarImpresoras() {
 
 // ---------- historial ----------
 async function cargarHistorial() {
-  const items = (await window.api.getHistory()) || [];
-  const ul = $('historial');
-  ul.innerHTML = '';
-  if (!items.length) { ul.innerHTML = '<li class="muted">Sin impresiones todavía.</li>'; return; }
-  for (const h of items.slice(0, 20)) {
-    const li = document.createElement('li');
+  const entradas = (await window.api.getHistory()) || [];
+  const cont = $('historial');
+  cont.innerHTML = '';
+  if (!entradas.length) { cont.innerHTML = '<p class="muted">Sin impresiones todavía.</p>'; return; }
+
+  for (const h of entradas.slice(0, 100)) {
+    const det = document.createElement('details');
+    det.className = 'hist-entrada';
+
+    const sum = document.createElement('summary');
     const fecha = new Date(h.fecha).toLocaleString('es-AR');
-    const estado = h.fail > 0 ? `<span class="fail">${h.fail} fallaron</span>` : '<span class="ok">ok</span>';
-    li.innerHTML = `<span class="h-fecha">${fecha}</span> · ${h.ok}/${h.total} (${h.modo}) ${estado}`;
-    ul.appendChild(li);
+    const estado = h.fail > 0
+      ? `<span class="fail">${h.fail} fallaron</span>`
+      : '<span class="ok">todo ok</span>';
+    sum.innerHTML = `<span class="h-fecha">${fecha}</span> · ${h.total} etiqueta${h.total === 1 ? '' : 's'} · ${estado}`;
+    det.appendChild(sum);
+
+    const ul = document.createElement('ul');
+    ul.className = 'hist-items';
+    if (h.items && h.items.length) {
+      for (const it of h.items) {
+        const li = document.createElement('li');
+        const partes = [it.modelo, it.color, it.talle ? `talle ${it.talle}` : null].filter(Boolean);
+        li.textContent = `${partes.join(' · ')} × ${it.cantidad}`;
+        ul.appendChild(li);
+      }
+    } else {
+      const li = document.createElement('li');
+      li.className = 'muted';
+      li.textContent = 'Sin detalle disponible (impresión de una versión anterior).';
+      ul.appendChild(li);
+    }
+    det.appendChild(ul);
+    cont.appendChild(det);
   }
 }
 
@@ -367,9 +426,7 @@ async function imprimir() {
   window.api.log('info', 'imprimir solicitado', { etiquetas: units.length, impresora: settings.printerName || '(predeterminada)' });
   try {
     const r = await window.api.startPrint(units, settings);
-    $('contadorTitulo').textContent = r.modo === 'bpac' ? 'Impresión (b-PAC, confirmación real)' : 'Impresión (envío silencioso)';
     mostrarContador(r.ok, r.fail, `${r.ok + r.fail}/${units.length}`, r.errores);
-    await cargarHistorial();
   } catch (e) {
     $('contProgreso').textContent = 'Error: ' + (e.message || e);
     window.api.log('error', 'startPrint lanzó excepción', String(e && e.message ? e.message : e));

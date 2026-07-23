@@ -15,22 +15,24 @@ try { Sentry = require('@sentry/electron/main'); } catch (_) { Sentry = null; }
 let autoUpdater = null;
 try { ({ autoUpdater } = require('electron-updater')); } catch (_) { autoUpdater = null; }
 
-// auto-update: chequea el feed público (R2) y actualiza sola. Solo en la app
-// empaquetada; en dev no hace nada.
+// updates MANUALES: el usuario los busca desde Configuración. Acá solo se
+// cablean los eventos (la descarga arranca sola al encontrar una versión).
 function initAutoUpdate() {
   if (!autoUpdater || !app.isPackaged) return;
   try {
     autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.logger = {
       info: (m) => log.info('[updater] ' + m),
       warn: (m) => log.warn('[updater] ' + m),
       error: (m) => log.error('[updater] ' + String(m)),
       debug: () => {},
     };
-    autoUpdater.on('update-available', (i) => log.info('update disponible', i && i.version));
-    autoUpdater.on('update-downloaded', (i) => log.info('update descargada (se instala al cerrar)', i && i.version));
+    autoUpdater.on('update-downloaded', (i) => {
+      log.info('update descargada', i && i.version);
+      send('update:downloaded', { version: i && i.version });
+    });
     autoUpdater.on('error', (e) => log.error('updater error', e && e.stack ? e.stack : String(e)));
-    autoUpdater.checkForUpdatesAndNotify();
   } catch (e) {
     log.warn('autoUpdate init falló', String(e));
   }
@@ -175,6 +177,25 @@ ipcMain.handle('dialog:pick-template', async () => {
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
 });
 
+// versión + updates manuales
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('update:check', async () => {
+  if (!autoUpdater || !app.isPackaged) return { estado: 'dev' };
+  try {
+    const r = await autoUpdater.checkForUpdates();
+    const nueva = r && r.updateInfo && r.updateInfo.version;
+    const hay = !!nueva && nueva !== app.getVersion();
+    log.info('update:check', { instalada: app.getVersion(), ultima: nueva, hay });
+    return { estado: hay ? 'disponible' : 'al-dia', version: nueva };
+  } catch (e) {
+    log.error('update:check falló', String(e && e.message ? e.message : e));
+    return { estado: 'error', error: String(e && e.message ? e.message : e) };
+  }
+});
+ipcMain.handle('update:install', () => {
+  if (autoUpdater) { log.info('quitAndInstall'); autoUpdater.quitAndInstall(); }
+});
+
 // b-PAC: ¿hay instalador embebido? / correr el instalador
 ipcMain.handle('bpac:installer-available', () => !!bpacInstallerPath());
 ipcMain.handle('bpac:install', async () => {
@@ -277,10 +298,18 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
     }
     resumen.modo = modo;
     log.info('print:done', { modo, ok: resumen.ok, fail: resumen.fail });
+    // detalle por ítem: agrupa las unidades en {modelo, color, talle, cantidad}
+    const porItem = new Map();
+    for (const u of units) {
+      const k = `${u.url}|${u.talle || ''}`;
+      if (!porItem.has(k)) porItem.set(k, { modelo: u.modelo, color: u.color, talle: u.talle, sku: u.sku, cantidad: 0 });
+      porItem.get(k).cantidad++;
+    }
     store.addHistory({
       fecha: new Date().toISOString(),
       modo, total: units.length, ok: resumen.ok, fail: resumen.fail,
       impresora: settings.printerName || '(predeterminada)',
+      items: [...porItem.values()],
     });
     (resumen.errores || []).slice(0, 30).forEach((er) =>
       log.warn('  etiqueta fallida', { modelo: er.modelo, talle: er.talle, error: er.error }));

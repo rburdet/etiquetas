@@ -154,6 +154,36 @@ body {
 /* preview: el label se muestra con un borde para verlo */
 .preview .label { border: 1px solid var(--border); }
 
+/* ---------- solapas ---------- */
+.tabs { display: flex; gap: 4px; margin: 0 16px; }
+.tab-btn {
+  border: none; background: transparent; padding: 8px 14px; font-size: 14px;
+  cursor: pointer; border-radius: 8px; color: var(--muted);
+}
+.tab-btn:hover { background: #f0f2f5; }
+.tab-btn.activa { background: #eef2ff; color: var(--primary); font-weight: 600; }
+.tab-pane { display: none; }
+.tab-pane.activa { display: block; }
+
+.pane-centrada { max-width: 720px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; }
+.pane-titulo { font-size: 16px; margin: 0 0 4px; }
+.cfg-linea { font-size: 14px; margin-bottom: 10px; }
+#updateEstado { margin-top: 8px; }
+#btnInstalarUpdate { margin-top: 8px; }
+
+/* ---------- historial detallado ---------- */
+.hist-entrada {
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 14px;
+}
+.hist-entrada + .hist-entrada { margin-top: 8px; }
+.hist-entrada summary { cursor: pointer; font-size: 14px; }
+.hist-entrada .h-fecha { color: var(--muted); }
+.hist-entrada .ok { color: var(--ok); font-weight: 600; }
+.hist-entrada .fail { color: var(--fail); font-weight: 600; }
+.hist-items { margin: 10px 0 4px; padding-left: 20px; font-size: 13px; }
+.hist-items li { padding: 2px 0; }
+
 /* ---------- extras UI ---------- */
 .tabla .thumb { cursor: pointer; }
 .badge-stock {

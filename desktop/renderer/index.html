@@ -10,9 +10,13 @@
   <div class="app">
     <header class="topbar">
       <h1>Etiquetas Aikon</h1>
+      <nav class="tabs">
+        <button class="tab-btn activa" data-tab="productos">Productos</button>
+        <button class="tab-btn" data-tab="historial">Historial</button>
+        <button class="tab-btn" data-tab="config">Configuración</button>
+      </nav>
       <div class="topbar-actions">
         <button id="btnActualizar" class="btn">Actualizar catálogo</button>
-        <button id="btnLogs" class="btn btn-ghost" title="Abrir carpeta de logs">Logs</button>
         <span id="estadoCatalogo" class="muted"></span>
       </div>
     </header>
@@ -23,70 +27,95 @@
       <button id="btnCancelar" class="btn btn-ghost">Cancelar</button>
     </section>
 
-    <div class="layout">
-      <main class="panel-grilla">
-        <div class="filtros">
-          <input id="buscar" type="search" placeholder="Buscar modelo o color…" />
-          <select id="filtroCategoria"><option value="">Todas las categorías</option></select>
-          <label class="chk"><input type="checkbox" id="soloSeleccionados" /> Solo seleccionados</label>
-          <label class="chk"><input type="checkbox" id="ocultarSinStock" /> Ocultar sin stock</label>
-          <span id="conteoVisible" class="muted"></span>
-        </div>
-        <div class="tabla-wrap">
-          <table class="tabla">
-            <thead>
-              <tr>
-                <th></th><th>Modelo</th><th>Color</th><th>Categoría</th><th class="col-cant">Cantidad por talle</th>
-              </tr>
-            </thead>
-            <tbody id="filas"></tbody>
-          </table>
-          <div id="vacio" class="vacio">
-            <p>No hay catálogo todavía.</p>
-            <p class="muted">Tocá <strong>Actualizar catálogo</strong> para scrapear la tienda.</p>
+    <!-- ================= PRODUCTOS ================= -->
+    <div id="tab-productos" class="tab-pane activa">
+      <div class="layout">
+        <main class="panel-grilla">
+          <div class="filtros">
+            <input id="buscar" type="search" placeholder="Buscar modelo o color…" />
+            <select id="filtroCategoria"><option value="">Todas las categorías</option></select>
+            <label class="chk"><input type="checkbox" id="soloSeleccionados" /> Solo seleccionados</label>
+            <label class="chk"><input type="checkbox" id="ocultarSinStock" /> Ocultar sin stock</label>
+            <span id="conteoVisible" class="muted"></span>
           </div>
-        </div>
-      </main>
+          <div class="tabla-wrap">
+            <table class="tabla">
+              <thead>
+                <tr>
+                  <th></th><th>Modelo</th><th>Color</th><th>Categoría</th><th class="col-cant">Cantidad por talle</th>
+                </tr>
+              </thead>
+              <tbody id="filas"></tbody>
+            </table>
+            <div id="vacio" class="vacio">
+              <p>No hay catálogo todavía.</p>
+              <p class="muted">Tocá <strong>Actualizar catálogo</strong> para traer los productos de la tienda.</p>
+            </div>
+          </div>
+        </main>
 
-      <aside class="panel-lado">
+        <aside class="panel-lado">
+          <div class="card resumen">
+            <div class="resumen-linea">Ítems seleccionados: <strong id="resItems">0</strong></div>
+            <div class="resumen-linea">Etiquetas a imprimir: <strong id="resTotal">0</strong></div>
+            <button id="btnImprimir" class="btn btn-primary" disabled>Imprimir</button>
+          </div>
+
+          <div id="contador" class="card contador oculto">
+            <h2>Impresión</h2>
+            <div class="cont-linea ok">Impresas: <strong id="contOk">0</strong></div>
+            <div class="cont-linea fail">Fallaron: <strong id="contFail">0</strong></div>
+            <div id="contProgreso" class="muted"></div>
+            <details id="detalleErrores" class="oculto">
+              <summary>Ver errores</summary>
+              <ul id="listaErrores"></ul>
+            </details>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- ================= HISTORIAL ================= -->
+    <div id="tab-historial" class="tab-pane">
+      <div class="pane-centrada">
+        <h2 class="pane-titulo">Historial de impresiones</h2>
+        <div id="historial" class="historial-detalle">
+          <p class="muted">Sin impresiones todavía.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= CONFIGURACIÓN ================= -->
+    <div id="tab-config" class="tab-pane">
+      <div class="pane-centrada">
         <div class="card">
-          <h2>Impresión</h2>
+          <h2>Impresora</h2>
           <div id="bpacEstado" class="muted"></div>
-          <button id="btnInstalarBpac" class="btn oculto">Instalar b-PAC</button>
+          <button id="btnInstalarBpac" class="btn oculto">Instalar componente de impresión</button>
           <div id="bpacInstallMsg" class="muted oculto"></div>
           <label>Impresora<select id="selPrinter"></select></label>
-          <details class="avanzado">
-            <summary>Opciones avanzadas</summary>
-            <label class="chk"><input type="checkbox" id="setUsarBpac" /> Usar b-PAC (confirmación real por etiqueta)</label>
-            <div class="campo-plantilla">
-              <button id="btnTemplate" class="btn btn-ghost">Elegir plantilla .lbx…</button>
-              <span id="templatePathLabel" class="muted"></span>
-            </div>
-          </details>
-        </div>
-
-        <div class="card resumen">
-          <div class="resumen-linea">Ítems seleccionados: <strong id="resItems">0</strong></div>
-          <div class="resumen-linea">Etiquetas a imprimir: <strong id="resTotal">0</strong></div>
-          <button id="btnImprimir" class="btn btn-primary" disabled>Imprimir</button>
-        </div>
-
-        <div id="contador" class="card contador oculto">
-          <h2 id="contadorTitulo">Impresión</h2>
-          <div class="cont-linea ok">Impresas: <strong id="contOk">0</strong></div>
-          <div class="cont-linea fail">Fallaron: <strong id="contFail">0</strong></div>
-          <div id="contProgreso" class="muted"></div>
-          <details id="detalleErrores" class="oculto">
-            <summary>Ver errores</summary>
-            <ul id="listaErrores"></ul>
-          </details>
+          <label class="chk"><input type="checkbox" id="setUsarBpac" /> Impresión directa Brother (recomendado)</label>
+          <div class="campo-plantilla">
+            <button id="btnTemplate" class="btn btn-ghost">Elegir plantilla de etiqueta…</button>
+            <span id="templatePathLabel" class="muted"></span>
+          </div>
         </div>
 
         <div class="card">
-          <h2>Historial de impresiones</h2>
-          <ul id="historial" class="historial"><li class="muted">Sin impresiones todavía.</li></ul>
+          <h2>Actualizaciones</h2>
+          <div class="cfg-linea">Versión instalada: <strong id="appVersion">…</strong></div>
+          <button id="btnBuscarUpdate" class="btn">Buscar actualizaciones</button>
+          <div id="updateEstado" class="muted"></div>
+          <button id="btnInstalarUpdate" class="btn btn-primary oculto">Reiniciar y actualizar</button>
         </div>
-      </aside>
+
+        <div class="card">
+          <h2>Soporte</h2>
+          <p class="muted">Si algo no funciona, envianos este archivo:</p>
+          <button id="btnLogs" class="btn btn-ghost">Abrir carpeta de registro</button>
+          <p class="muted" id="logPath" style="word-break: break-all; margin: 8px 0 0;"></p>
+        </div>
+      </div>
     </div>
   </div>
 
