@@ -56,7 +56,7 @@ jobs:
           npm version "$V" --no-git-tag-version --allow-same-version
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"
           if [ -n "$R2_URL" ]; then
-            node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.build.publish=[{provider:'generic',url:process.env.R2_URL}];fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+            node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.build.publish=[{provider:'generic',url:process.env.R2_URL.trim()}];fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
             echo "publish.url = $R2_URL"
           fi
 
@@ -96,20 +96,27 @@ jobs:
         if: ${{ env.R2_URL != '' }}
         shell: bash
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          # crudos: pueden traer espacios/newline pegados por error; se limpian abajo
+          RAW_KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RAW_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RAW_ACCT: ${{ secrets.R2_ACCOUNT_ID }}
+          RAW_BUCKET: ${{ secrets.R2_BUCKET }}
           AWS_DEFAULT_REGION: auto
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          EP: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
-          BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
+          clean() { printf '%s' "$1" | tr -d '[:space:]'; }
+          export AWS_ACCESS_KEY_ID="$(clean "$RAW_KEY")"
+          export AWS_SECRET_ACCESS_KEY="$(clean "$RAW_SECRET")"
+          ACCT="$(clean "$RAW_ACCT")"
+          BUCKET="$(clean "$RAW_BUCKET")"
+          EP="https://$ACCT.r2.cloudflarestorage.com"
           echo "== contenido de dist/ =="
           ls -la dist/ || echo "(no existe dist/)"
           echo "== subiendo a s3://$BUCKET/ =="
           aws s3 cp dist/ "s3://$BUCKET/" \
             --recursive \
             --endpoint-url "$EP" \
-            --exclude "*" --include "*.exe" --include "*.blockmap" --include "*.yml"
+            --exclude "*" --include "*.exe" --include "*.blockmap" --include "latest.yml"
           echo "== contenido del bucket luego de subir =="
           aws s3 ls "s3://$BUCKET/" --endpoint-url "$EP"
