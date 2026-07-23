@@ -46,7 +46,8 @@ jobs:
         run: npm run rebuild
 
       - name: Generar instalador NSIS
-        run: npm run dist
+        # inyecta la URL pública de R2 para que el auto-update sepa dónde buscar
+        run: npm run dist -- -c.publish.url="${{ vars.R2_PUBLIC_URL || 'https://example.invalid/' }}"
 
       - name: Subir instalador como artefacto
         uses: actions/upload-artifact@v4
@@ -56,6 +57,24 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.blockmap
           if-no-files-found: error
+
+      # Sube el .exe + latest.yml + blockmap a Cloudflare R2 (público, para
+      # descarga directa y para el auto-update). Solo corre si está configurada
+      # la variable R2_PUBLIC_URL (y los secrets de R2).
+      - name: Subir a Cloudflare R2
+        if: ${{ vars.R2_PUBLIC_URL != '' }}
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          aws s3 cp dist/ "s3://${{ secrets.R2_BUCKET }}/" \
+            --recursive \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
+            --exclude "*" --include "*.exe" --include "*.blockmap" --include "latest.yml"
 
       - name: Crear Release y subir el .exe
         uses: softprops/action-gh-release@v2

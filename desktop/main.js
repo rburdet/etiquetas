@@ -12,6 +12,30 @@ const fallback = require('./print-fallback');
 let Sentry = null;
 try { Sentry = require('@sentry/electron/main'); } catch (_) { Sentry = null; }
 
+let autoUpdater = null;
+try { ({ autoUpdater } = require('electron-updater')); } catch (_) { autoUpdater = null; }
+
+// auto-update: chequea el feed público (R2) y actualiza sola. Solo en la app
+// empaquetada; en dev no hace nada.
+function initAutoUpdate() {
+  if (!autoUpdater || !app.isPackaged) return;
+  try {
+    autoUpdater.autoDownload = true;
+    autoUpdater.logger = {
+      info: (m) => log.info('[updater] ' + m),
+      warn: (m) => log.warn('[updater] ' + m),
+      error: (m) => log.error('[updater] ' + String(m)),
+      debug: () => {},
+    };
+    autoUpdater.on('update-available', (i) => log.info('update disponible', i && i.version));
+    autoUpdater.on('update-downloaded', (i) => log.info('update descargada (se instala al cerrar)', i && i.version));
+    autoUpdater.on('error', (e) => log.error('updater error', e && e.stack ? e.stack : String(e)));
+    autoUpdater.checkForUpdatesAndNotify();
+  } catch (e) {
+    log.warn('autoUpdate init falló', String(e));
+  }
+}
+
 let mainWindow = null;
 let stopScrape = false;
 let stopPrint = false;
@@ -86,6 +110,7 @@ app.whenReady().then(() => {
   log.info('versiones', { electron: process.versions.electron, chrome: process.versions.chrome });
   log.info('b-PAC disponible al inicio', bpac.isAvailable());
   createWindow();
+  initAutoUpdate();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
