@@ -91,6 +91,10 @@ function cablearEventos() {
     });
   };
   bind('setUsarBpac', 'usarBpac', 'bool');
+  bind('setApiStoreId', 'apiStoreId', 'txt');
+  bind('setApiToken', 'apiToken', 'txt');
+  $('setApiStoreId').addEventListener('change', actualizarEstadoApi);
+  $('setApiToken').addEventListener('change', actualizarEstadoApi);
   $('selPrinter').addEventListener('change', async () => {
     settings.printerName = $('selPrinter').value;
     await window.api.saveSettings(settings);
@@ -115,7 +119,20 @@ function cablearEventos() {
 
 function volcarSettingsAInputs() {
   $('setUsarBpac').checked = settings.usarBpac;
+  $('setApiStoreId').value = settings.apiStoreId || '';
+  $('setApiToken').value = settings.apiToken || '';
+  actualizarEstadoApi();
   mostrarPlantilla();
+}
+
+function apiConfigurada() {
+  return !!(String(settings.apiStoreId || '').trim() && String(settings.apiToken || '').trim());
+}
+
+function actualizarEstadoApi() {
+  $('apiEstado').textContent = apiConfigurada()
+    ? '✓ Conectado: el catálogo se actualiza directo desde Tiendanube'
+    : 'Sin conexión configurada: el catálogo se actualiza leyendo la página de la tienda (más lento) o importando un CSV.';
 }
 
 function mostrarPlantilla() {
@@ -150,22 +167,45 @@ function cablearIPC() {
   });
 }
 
-// ---------- scraping ----------
+// ---------- actualizar catálogo (API si está configurada; si no, la web) ----------
 async function actualizarCatalogo() {
+  if (apiConfigurada()) {
+    mostrarProgreso('Descargando catálogo de Tiendanube…', 0);
+    try {
+      const r = await window.api.syncApi();
+      if (r && r.error) {
+        $('estadoCatalogo').textContent =
+          'No se pudo conectar con Tiendanube (' + r.error + '). Podés importar el CSV mientras tanto.';
+        return;
+      }
+      aplicarCatalogo(r);
+    } finally {
+      ocultarProgreso();
+      actualizarResumen();
+    }
+    return;
+  }
+
+  // sin conexión configurada: leer la página de la tienda (lento pero automático)
   mostrarProgreso('Bajando lista de productos…', 0);
   try {
     const payload = await window.api.startScrape();
-    productos = payload.productos;
-    renderGrilla();
-    poblarCategorias();
-    $('estadoCatalogo').textContent =
-      `${payload.total} productos · actualizado ${new Date(payload.fecha).toLocaleString('es-AR')}`;
+    aplicarCatalogo(payload);
   } catch (e) {
     $('estadoCatalogo').textContent = 'Error: ' + (e.message || e);
   } finally {
     ocultarProgreso();
     actualizarResumen();
   }
+}
+
+function aplicarCatalogo(payload) {
+  if (!payload || !payload.productos) return;
+  productos = payload.productos;
+  renderGrilla();
+  poblarCategorias();
+  $('estadoCatalogo').textContent =
+    `${payload.total} productos · actualizado ${new Date(payload.fecha).toLocaleString('es-AR')}`;
 }
 
 // ---------- importar CSV ----------

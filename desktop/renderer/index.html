@@ -90,6 +90,14 @@
     <div id="tab-config" class="tab-pane">
       <div class="pane-centrada">
         <div class="card">
+          <h2>Conexión con Tiendanube</h2>
+          <p class="muted">Con estos datos, "Actualizar catálogo" trae todo directo de la tienda en segundos (con fotos y stock). Se generan en el panel de Tiendanube → Aplicaciones a medida.</p>
+          <label>ID de tienda<input type="text" id="setApiStoreId" placeholder="ej: 1374224" /></label>
+          <label>Token de acceso<input type="password" id="setApiToken" placeholder="pegá el token acá" /></label>
+          <div id="apiEstado" class="muted"></div>
+        </div>
+
+        <div class="card">
           <h2>Impresora</h2>
           <div id="bpacEstado" class="muted"></div>
           <button id="btnInstalarBpac" class="btn oculto">Instalar componente de impresión</button>

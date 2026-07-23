@@ -7,6 +7,7 @@ const log = require('./logger');
 const store = require('./store');
 const scrape = require('./scrape');
 const csvImport = require('./csv-import');
+const apiTN = require('./api-tiendanube');
 const bpac = require('./bpac');
 const fallback = require('./print-fallback');
 
@@ -167,6 +168,31 @@ ipcMain.handle('settings:load', () => store.loadSettings());
 ipcMain.handle('settings:save', (_e, s) => store.saveSettings(s));
 ipcMain.handle('catalog:load', () => store.loadCatalog());
 ipcMain.handle('history:get', () => store.loadHistory());
+
+// sincronizar catálogo vía API oficial (si hay credenciales configuradas)
+ipcMain.handle('api:sync', async () => {
+  const settings = store.loadSettings();
+  const storeId = String(settings.apiStoreId || '').trim();
+  const token = String(settings.apiToken || '').trim();
+  if (!storeId || !token) return { error: 'faltan las credenciales de Tiendanube' };
+  log.info('api:sync inicio', { storeId });
+  try {
+    const productos = await apiTN.fetchAllProducts(
+      { storeId, token, storeBase: settings.storeBase },
+      ({ done, total }) => send('scrape:progress', { done, total, ok: done, fail: 0 })
+    );
+    if (!productos.length) throw new Error('la API no devolvió productos');
+    const payload = store.saveCatalog(productos);
+    log.info('api:sync OK', { productos: productos.length });
+    sentryEvent(`Sync API OK: ${productos.length} productos`, 'info', { productos: productos.length });
+    return payload;
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    log.error('api:sync falló', msg);
+    sentryEvent('Sync API falló: ' + msg, 'error', { storeId });
+    return { error: msg };
+  }
+});
 
 // importar catálogo desde el CSV oficial de Tiendanube (Productos → Exportar)
 ipcMain.handle('catalog:import-csv', async () => {

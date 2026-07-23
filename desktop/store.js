@@ -21,6 +21,10 @@ function writeJSON(name, data) {
 const DEFAULT_SETTINGS = {
   storeBase: 'https://www.aikonxmayor.com',
   sitemapUrl: 'https://www.aikonxmayor.com/sitemap.xml',
+  // API oficial de Tiendanube (Aplicaciones a medida): si hay credenciales,
+  // "Actualizar catálogo" usa la API (rápida y completa) en vez del scraping.
+  apiStoreId: '',
+  apiToken: '',
   anchoMm: 62,
   altoMm: 70,
   qrMm: 38,
