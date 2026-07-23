@@ -111,12 +111,15 @@ jobs:
           ACCT="$(clean "$RAW_ACCT")"
           BUCKET="$(clean "$RAW_BUCKET")"
           EP="https://$ACCT.r2.cloudflarestorage.com"
-          echo "== contenido de dist/ =="
-          ls -la dist/ || echo "(no existe dist/)"
-          echo "== subiendo a s3://$BUCKET/ =="
-          aws s3 cp dist/ "s3://$BUCKET/" \
-            --recursive \
-            --endpoint-url "$EP" \
-            --exclude "*" --include "*.exe" --include "*.blockmap" --include "latest.yml"
+          echo "== chequeo del nombre de bucket =="
+          echo "largo del nombre = ${#BUCKET} (etiquetas = 9)"
+          case "$BUCKET" in *[/.:]*) echo "OJO: el bucket tiene / . o : -> pusiste la URL; debe ser solo el nombre";; esac
+          echo "== buckets en la cuenta (si el tuyo no está acá, R2_BUCKET o R2_ACCOUNT_ID están mal) =="
+          aws s3 ls --endpoint-url "$EP" || true
+          echo "== subiendo solo los archivos del root de dist/ =="
+          for f in dist/*.exe dist/*.blockmap dist/latest.yml; do
+            echo "-> $f"
+            aws s3 cp "$f" "s3://$BUCKET/" --endpoint-url "$EP"
+          done
           echo "== contenido del bucket luego de subir =="
           aws s3 ls "s3://$BUCKET/" --endpoint-url "$EP"
