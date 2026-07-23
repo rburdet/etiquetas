@@ -6,6 +6,7 @@ const fs = require('fs');
 const log = require('./logger');
 const store = require('./store');
 const scrape = require('./scrape');
+const csvImport = require('./csv-import');
 const bpac = require('./bpac');
 const fallback = require('./print-fallback');
 
@@ -166,6 +167,43 @@ ipcMain.handle('settings:load', () => store.loadSettings());
 ipcMain.handle('settings:save', (_e, s) => store.saveSettings(s));
 ipcMain.handle('catalog:load', () => store.loadCatalog());
 ipcMain.handle('history:get', () => store.loadHistory());
+
+// importar catálogo desde el CSV oficial de Tiendanube (Productos → Exportar)
+ipcMain.handle('catalog:import-csv', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, {
+    title: 'Elegir el CSV exportado de Tiendanube',
+    filters: [{ name: 'CSV', extensions: ['csv'] }, { name: 'Todos', extensions: ['*'] }],
+    properties: ['openFile'],
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const ruta = r.filePaths[0];
+  try {
+    const settings = store.loadSettings();
+    const buf = fs.readFileSync(ruta);
+    const text = csvImport.decodeCsvBuffer(buf);
+    const productos = csvImport.importProducts(text, { storeBase: settings.storeBase });
+    if (!productos.length) throw new Error('el CSV no tiene productos');
+
+    // conservar imágenes del catálogo anterior (el CSV no las trae)
+    const previo = store.loadCatalog();
+    const imgPorUrl = new Map(((previo && previo.productos) || [])
+      .filter((p) => p && p.imagen).map((p) => [p.url, p.imagen]));
+    let conImagen = 0;
+    for (const p of productos) {
+      const img = imgPorUrl.get(p.url);
+      if (img) { p.imagen = img; conImagen++; }
+    }
+
+    const payload = store.saveCatalog(productos);
+    log.info('catalog:import-csv OK', { archivo: ruta, productos: productos.length, conImagen });
+    sentryEvent(`Importación CSV OK: ${productos.length} productos`, 'info', { productos: productos.length, conImagen });
+    return payload;
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e);
+    log.error('catalog:import-csv falló', { archivo: ruta, error: msg });
+    return { error: msg };
+  }
+});
 
 // diálogo para elegir la plantilla .lbx
 ipcMain.handle('dialog:pick-template', async () => {

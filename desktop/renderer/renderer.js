@@ -56,6 +56,7 @@ function cablearEventos() {
   }
 
   $('btnActualizar').addEventListener('click', actualizarCatalogo);
+  $('btnImportarCsv').addEventListener('click', importarCsv);
   $('btnLogs').addEventListener('click', () => window.api.openLogs());
 
   // updates manuales
@@ -165,6 +166,23 @@ async function actualizarCatalogo() {
     ocultarProgreso();
     actualizarResumen();
   }
+}
+
+// ---------- importar CSV ----------
+async function importarCsv() {
+  const r = await window.api.importCsv();
+  if (!r) return; // canceló el diálogo
+  if (r.error) {
+    $('estadoCatalogo').textContent = 'No se pudo importar el archivo: ' + r.error;
+    return;
+  }
+  productos = r.productos;
+  cantidades.clear();
+  renderGrilla();
+  poblarCategorias();
+  $('estadoCatalogo').textContent =
+    `${r.total} productos · importados ${new Date(r.fecha).toLocaleString('es-AR')}`;
+  actualizarResumen();
 }
 
 // ---------- impresoras ----------
@@ -295,6 +313,11 @@ function pintarFila(tr, p) {
     cap.textContent = talle || 'u.';
     const inp = document.createElement('input');
     inp.type = 'number'; inp.min = '0'; inp.className = 'cant-input';
+    if (p.stockPorTalle && talle && p.stockPorTalle[talle] != null) {
+      const st = p.stockPorTalle[talle];
+      cont.title = `Stock: ${st}`;
+      if (st === 0) cap.textContent = talle + ' ∅';
+    }
     inp.value = cantidades.get(keyOf(p.url, talle)) || 0;
     inp.addEventListener('input', () => {
       const v = Math.max(0, parseInt(inp.value || '0', 10) || 0);

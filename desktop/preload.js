@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (s) => ipcRenderer.invoke('settings:save', s),
   loadCatalog: () => ipcRenderer.invoke('catalog:load'),
+  importCsv: () => ipcRenderer.invoke('catalog:import-csv'),
   getHistory: () => ipcRenderer.invoke('history:get'),
   pickTemplate: () => ipcRenderer.invoke('dialog:pick-template'),
   bpacInstallerAvailable: () => ipcRenderer.invoke('bpac:installer-available'),
