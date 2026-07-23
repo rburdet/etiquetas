@@ -101,8 +101,15 @@ jobs:
           AWS_DEFAULT_REGION: auto
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          EP: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
-          aws s3 cp dist/ "s3://${{ secrets.R2_BUCKET }}/" \
+          echo "== contenido de dist/ =="
+          ls -la dist/ || echo "(no existe dist/)"
+          echo "== subiendo a s3://$BUCKET/ =="
+          aws s3 cp dist/ "s3://$BUCKET/" \
             --recursive \
-            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
-            --exclude "*" --include "*.exe" --include "*.blockmap" --include "latest.yml"
+            --endpoint-url "$EP" \
+            --exclude "*" --include "*.exe" --include "*.blockmap" --include "*.yml"
+          echo "== contenido del bucket luego de subir =="
+          aws s3 ls "s3://$BUCKET/" --endpoint-url "$EP"
