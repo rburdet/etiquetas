@@ -5,8 +5,54 @@
 const DEFAULT_CONFIG = {
   storeBase: 'https://www.aikonxmayor.com',
   sitemapUrl: 'https://www.aikonxmayor.com/sitemap.xml',
-  concurrency: 6,
+  concurrency: 4,
 };
+
+// --- fetch "educado": throttle adaptativo + retry con backoff -------------
+// La tienda (Cloudflare) limita a ~60-70 requests/min y el bloqueo 429 dura
+// ~80s (medido). Estrategia: espaciar el inicio de cada request a ~50/min
+// (gap global compartido por todo el pool); ante 429/503 el gap se duplica y
+// se reintenta tras ~90s (o Retry-After si viene).
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const throttle = { gapMs: 1200, min: 1200, max: 8000, nextAt: 0 };
+const ESPERA_429_MS = 90000;
+
+async function esperarTurno() {
+  while (true) {
+    const now = Date.now();
+    if (now >= throttle.nextAt) {
+      throttle.nextAt = now + throttle.gapMs;
+      return;
+    }
+    await sleep(Math.min(throttle.nextAt - now, 250));
+  }
+}
+
+async function politeFetch(url, maxRetries = 5) {
+  for (let intento = 0; ; intento++) {
+    await esperarTurno();
+    let res;
+    try {
+      res = await fetch(url);
+    } catch (e) {
+      if (intento >= maxRetries) throw e;
+      await sleep(Math.min(30000, 2000 * 2 ** intento) + Math.random() * 1000);
+      continue;
+    }
+    if (res.status === 429 || res.status === 503) {
+      // frenar globalmente y reintentar cuando el bloqueo se levante (~80s)
+      throttle.gapMs = Math.min(throttle.max, throttle.gapMs * 2);
+      if (intento >= maxRetries) throw new Error('HTTP ' + res.status + ' (límite de la tienda, reintentos agotados)');
+      const ra = Number(res.headers.get('retry-after'));
+      await sleep(ra > 0 ? ra * 1000 : ESPERA_429_MS + Math.random() * 5000);
+      continue;
+    }
+    // éxito: volver muy de a poco hacia el ritmo base
+    throttle.gapMs = Math.max(throttle.min, Math.round(throttle.gapMs * 0.97));
+    return res;
+  }
+}
 
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -77,7 +123,7 @@ function categoriaDe(blocks, modelo) {
 // --- paso 1: sitemap (regex, sin DOMParser) ------------------------------
 
 async function fetchSitemapProducts(config = DEFAULT_CONFIG) {
-  const res = await fetch(config.sitemapUrl);
+  const res = await politeFetch(config.sitemapUrl);
   if (!res.ok) throw new Error('No se pudo bajar el sitemap (HTTP ' + res.status + ')');
   const xml = await res.text();
 
@@ -112,7 +158,7 @@ async function fetchSitemapProducts(config = DEFAULT_CONFIG) {
 // --- paso 2: enriquecer una página ---------------------------------------
 
 async function enrichProduct(p) {
-  const res = await fetch(p.url);
+  const res = await politeFetch(p.url);
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const html = await res.text();
 

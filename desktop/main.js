@@ -220,15 +220,33 @@ ipcMain.handle('scrape:start', async () => {
   log.info('scrape:start', { sitemap: config.sitemapUrl });
 
   try {
-    const productos = await scrape.fetchSitemapProducts(config);
-    log.info('sitemap parseado', { productos: productos.length });
+    // incremental: reusar productos ya cargados cuyo lastmod no cambió
+    // (evita re-pedir 2000+ páginas y el límite de requests de la tienda)
+    const previo = store.loadCatalog();
+    const cacheados = new Map(
+      ((previo && previo.productos) || [])
+        .filter((p) => p && p.enriquecido && !p._error)
+        .map((p) => [p.url, p])
+    );
+
+    let productos = await scrape.fetchSitemapProducts(config);
+    let reusados = 0;
+    productos = productos.map((p) => {
+      const viejo = cacheados.get(p.url);
+      if (viejo && viejo.lastmod && viejo.lastmod === p.lastmod) {
+        reusados++;
+        return { ...viejo, imagen: p.imagen || viejo.imagen };
+      }
+      return p;
+    });
+    log.info('sitemap parseado', { productos: productos.length, reusados, aActualizar: productos.length - reusados });
     send('scrape:list', productos);
     store.saveCatalog(productos);
 
-    let fallos = 0;
     await scrape.runPool(
       productos,
       async (p, idx) => {
+        if (p.enriquecido) return p; // reusado del caché, no re-pedir
         const e = await scrape.enrichProduct(p);
         productos[idx] = e;
         send('scrape:item', { index: idx, producto: e });
@@ -239,15 +257,19 @@ ipcMain.handle('scrape:start', async () => {
       () => stopScrape
     );
 
-    fallos = productos.filter((p) => p && p._error).length;
+    const fallos = productos.filter((p) => p && p._error).length;
     if (fallos) {
-      log.warn('enriquecido con fallos', { fallos });
+      log.warn('actualización con fallos', { fallos });
       productos.filter((p) => p && p._error).slice(0, 20)
-        .forEach((p) => log.warn('  fallo enriquecido', { url: p.url, error: p._error }));
+        .forEach((p) => log.warn('  fallo producto', { url: p.url, error: p._error }));
     }
     const payload = store.saveCatalog(productos);
-    log.info('scrape:done', { total: payload.total, fallos });
-    sentryEvent(`Scrape OK: ${payload.total} productos (${fallos} fallos)`, fallos ? 'warning' : 'info', { total: payload.total, fallos });
+    log.info('scrape:done', { total: payload.total, reusados, fallos });
+    sentryEvent(
+      `Scrape OK: ${payload.total} productos (${reusados} sin cambios, ${fallos} fallos)`,
+      fallos ? 'warning' : 'info',
+      { total: payload.total, reusados, fallos }
+    );
     return payload;
   } catch (e) {
     log.error('scrape:start falló', e && e.stack ? e.stack : String(e));
