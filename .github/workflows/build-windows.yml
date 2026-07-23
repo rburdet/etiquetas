@@ -6,7 +6,10 @@ name: Build Windows installer
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths-ignore:
+      - '**.md'
   workflow_dispatch: {}
 
 permissions:
