@@ -14,7 +14,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    # windows-latest pasó a una imagen con Visual Studio 18, que el node-gyp de
+    # electron-rebuild no reconoce ("unsupported version: 18") y winax no compila.
+    # windows-2022 trae VS 2022 (v17), reconocido por node-gyp.
+    runs-on: windows-2022
     # La URL pública de R2 puede estar como Variable o como Secret; tomamos la
     # que exista. (vars.X lee Variables; secrets.X lee Secrets.)
     env:
