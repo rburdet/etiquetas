@@ -7,20 +7,15 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "rebuild": "electron-rebuild -f -w winax",
     "dist": "electron-builder --win --publish never"
   },
   "devDependencies": {
-    "@electron/rebuild": "^3.6.0",
     "electron": "^31.3.0",
     "electron-builder": "^24.13.3"
   },
   "dependencies": {
     "@sentry/electron": "^5.12.0",
     "electron-updater": "^6.8.9"
-  },
-  "optionalDependencies": {
-    "winax": "^3.4.2"
   },
   "build": {
     "appId": "com.aikon.etiquetas",
@@ -40,9 +35,6 @@
           "*.msi"
         ]
       }
-    ],
-    "asarUnpack": [
-      "**/node_modules/winax/**"
     ],
     "artifactName": "Etiquetas-Aikon-Setup-${version}.${ext}",
     "publish": [

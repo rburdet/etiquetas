@@ -1,146 +1,157 @@
-// bpac.js — puente a Brother b-PAC (SDK oficial), SOLO Windows.
+// bpac.js — puente a Brother b-PAC vía PowerShell (COM), SOLO Windows.
 //
-// b-PAC es un componente COM que Brother instala aparte (b-PAC Client Component /
-// SDK). Lo llamamos desde Node vía `winax` (COM automation).
+// b-PAC es un componente COM. En vez de un módulo nativo (winax, que ya no
+// compila con MSVC moderno), lo manejamos lanzando PowerShell, que habla COM
+// nativo: New-Object -ComObject bpac.Document. Da estado real por etiqueta.
 //
-// Flujo por etiqueta (esto es lo que da la "confirmación real"): se abre una
-// plantilla .lbx (diseñada en P-touch Editor con objetos nombrados), se setea
-// el valor de cada objeto por nombre, y se imprime UNA etiqueta capturando el
-// resultado. Si falta papel / la impresora está offline / la tapa está abierta,
-// StartPrint/PrintOut devuelven false y lo contamos como fallo real.
-//
-// Ver templates/README-plantilla.md para armar el .lbx.
-//
-// NOTA: la API exacta de b-PAC puede variar levemente entre versiones del SDK.
-// Todo va con try/catch defensivo; si algún método difiere, se ajusta acá.
+// Requiere: Windows + b-PAC Client Component instalado (registra el COM) +
+// una plantilla .lbx con objetos nombrados (ver templates/README-plantilla.md).
 
-let winax = null;
-let winaxError = null;
-try {
-  // require perezoso: en Linux/Mac winax no está (optionalDependency) y no rompe.
-  winax = require('winax');
-} catch (e) {
-  winax = null;
-  winaxError = String(e && e.message ? e.message : e);
-}
-let lastComError = null;
+const { execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
-// Nombres de los objetos dentro del .lbx (se pueden sobrescribir desde settings).
-const DEFAULT_FIELDS = {
-  qr: 'qr', // objeto código de barras QR (usa .Text para el contenido)
-  modelo: 'modelo',
-  art: 'art',
-  talle: 'talle',
-  color: 'color',
-};
+const DEFAULT_FIELDS = { qr: 'qr', modelo: 'modelo', art: 'art', talle: 'talle', color: 'color' };
 
-function isAvailable() {
-  if (process.platform !== 'win32' || !winax) return false;
-  try {
-    const doc = new winax.Object('bpac.Document');
-    const ok = !!doc;
-    try { doc.Close(); } catch (_) {}
-    return ok;
-  } catch (e) {
-    lastComError = String(e && e.message ? e.message : e);
-    return false;
+// caché del chequeo de disponibilidad (probe() lo puebla)
+let cached = { probed: false, comOk: false, error: null };
+
+const PROBE_CMD =
+  "try { $d = New-Object -ComObject bpac.Document; if ($d) { 'OK' } else { 'ERR:null' } } " +
+  "catch { 'ERR:' + $_.Exception.Message }";
+
+// Chequea si el COM de b-PAC está disponible (una vez; cachea el resultado).
+function probe() {
+  if (cached.probed) return Promise.resolve(cached);
+  if (process.platform !== 'win32') {
+    cached = { probed: true, comOk: false, error: 'no es Windows' };
+    return Promise.resolve(cached);
   }
-}
-
-// diagnóstico: por qué b-PAC está o no disponible (va al log)
-function status() {
-  const avail = isAvailable();
-  return {
-    platform: process.platform,
-    winaxLoaded: !!winax,
-    winaxError,
-    comOk: avail,
-    comError: avail ? null : lastComError,
-  };
-}
-
-function setText(doc, name, value) {
-  if (!name) return;
-  try {
-    const obj = doc.GetObject(name);
-    if (obj) obj.Text = value == null ? '' : String(value);
-  } catch (_) {
-    // objeto inexistente en la plantilla: se ignora (campo opcional)
-  }
-}
-
-// Devuelve la lista de impresoras que b-PAC ve instaladas (para elegir la QL-800).
-function listPrinters() {
-  if (!isAvailable()) return [];
-  try {
-    const doc = new winax.Object('bpac.Document');
-    const printer = doc.Printer;
-    const arr = printer.GetInstalledPrinters();
-    const out = Array.isArray(arr) ? arr : (arr && arr.toArray ? arr.toArray() : []);
-    try { doc.Close(); } catch (_) {}
-    return out.filter(Boolean).map(String);
-  } catch (_) {
-    return [];
-  }
-}
-
-// Imprime un lote. units: [{ url, modelo, sku, color, talle }].
-// onProgress({done,total,ok,fail,lastError}) por cada etiqueta.
-// Devuelve { ok, fail, errores }.
-function printBatch(templatePath, units, opts = {}, onProgress, shouldStop) {
-  if (!isAvailable()) throw new Error('b-PAC no está disponible (¿Windows + b-PAC SDK instalado?)');
-  const fields = { ...DEFAULT_FIELDS, ...(opts.fields || {}) };
-  const printerName = opts.printerName || null;
-  const copies = opts.copies || 1;
-  // flags de corte de b-PAC (PrintOptionConstants):
-  //   bpoAutoCut = 0x1        -> corta cada etiqueta
-  //   bpoChainPrint = 0x400   -> tira continua, sin cortar entre etiquetas
-  const BPO_AUTOCUT = 0x1;
-  const BPO_CHAINPRINT = 0x400;
-  const printOption = opts.corteAuto === false ? BPO_CHAINPRINT : BPO_AUTOCUT;
-
-  const doc = new winax.Object('bpac.Document');
-  if (!doc.Open(templatePath)) {
-    try { doc.Close(); } catch (_) {}
-    throw new Error('No se pudo abrir la plantilla: ' + templatePath);
-  }
-
-  // seleccionar impresora (si se indicó)
-  if (printerName) {
-    try { doc.SetPrinter(printerName, true); } catch (_) {}
-  }
-
-  let ok = 0, fail = 0;
-  const errores = [];
-
-  for (let i = 0; i < units.length; i++) {
-    if (shouldStop && shouldStop()) break;
-    const u = units[i];
-    let err = null;
-    try {
-      setText(doc, fields.qr, u.url);
-      setText(doc, fields.modelo, u.modelo);
-      setText(doc, fields.art, u.sku ? 'ART ' + u.sku : '');
-      setText(doc, fields.talle, u.talle ? 'TALLE "' + u.talle + '"' : '');
-      setText(doc, fields.color, u.color);
-
-      if (!doc.StartPrint('', printOption)) throw new Error('StartPrint falló (impresora offline / sin papel?)');
-      if (!doc.PrintOut(copies, 0)) {
-        try { doc.EndPrint(); } catch (_) {}
-        throw new Error('PrintOut falló');
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', PROBE_CMD],
+      { timeout: 20000, windowsHide: true },
+      (err, stdout) => {
+        const s = String(stdout || '').trim();
+        if (!err && s.indexOf('OK') === 0) cached = { probed: true, comOk: true, error: null };
+        else cached = { probed: true, comOk: false, error: s || String(err && err.message ? err.message : err) };
+        resolve(cached);
       }
-      doc.EndPrint();
-      ok++;
-    } catch (e) {
-      err = String(e && e.message ? e.message : e);
-      fail++;
-      errores.push({ ...u, error: err });
-    }
-    onProgress && onProgress({ done: i + 1, total: units.length, ok, fail, lastError: err });
-  }
-
-  try { doc.Close(); } catch (_) {}
-  return { ok, fail, errores };
+    );
+  });
 }
 
-module.exports = { isAvailable, status, listPrinters, printBatch, DEFAULT_FIELDS };
+function isAvailable() { return cached.comOk; }
+function status() {
+  return { platform: process.platform, method: 'powershell', comOk: cached.comOk, error: cached.error };
+}
+
+// Lista de impresoras: la resolvemos por el sistema (getPrintersAsync en main),
+// así que acá devolvemos vacío para no depender de otra llamada a PS.
+function listPrinters() { return []; }
+
+// Script PowerShell que imprime el lote: lee un JSON con {template, printer,
+// fields, printOption, units} y emite una línea JSON por etiqueta con el estado.
+const PRINT_PS = [
+  'param([string]$DataFile)',
+  '$ErrorActionPreference = "Stop"',
+  '$data = Get-Content -Raw -LiteralPath $DataFile | ConvertFrom-Json',
+  'try { $doc = New-Object -ComObject bpac.Document } catch { Write-Output (ConvertTo-Json @{fatal=$true; error=$_.Exception.Message} -Compress); exit 1 }',
+  'if (-not $doc.Open($data.template)) { Write-Output (ConvertTo-Json @{fatal=$true; error="no se pudo abrir la plantilla"} -Compress); exit 1 }',
+  'if ($data.printer) { try { $doc.SetPrinter($data.printer, $true) } catch {} }',
+  'foreach ($u in $data.units) {',
+  '  $res = @{ ok=$false; error=$null; talle=$u.talle; modelo=$u.modelo }',
+  '  try {',
+  '    $doc.GetObject($data.fields.qr).Text = [string]$u.url',
+  '    $doc.GetObject($data.fields.modelo).Text = [string]$u.modelo',
+  '    $doc.GetObject($data.fields.color).Text = [string]$u.color',
+  '    try { if ($u.sku) { $doc.GetObject($data.fields.art).Text = "ART " + [string]$u.sku } else { $doc.GetObject($data.fields.art).Text = "" } } catch {}',
+  '    try { if ($u.talle) { $doc.GetObject($data.fields.talle).Text = "TALLE " + [char]34 + [string]$u.talle + [char]34 } } catch {}',
+  '    if (-not $doc.StartPrint("", $data.printOption)) { throw "StartPrint fallo (impresora offline / sin papel?)" }',
+  '    if (-not $doc.PrintOut(1, 0)) { $doc.EndPrint(); throw "PrintOut fallo" }',
+  '    $doc.EndPrint()',
+  '    $res.ok = $true',
+  '  } catch { $res.error = $_.Exception.Message }',
+  '  Write-Output (ConvertTo-Json $res -Compress)',
+  '}',
+  'try { $doc.Close() } catch {}',
+].join('\n');
+
+const BPO_AUTOCUT = 0x1;
+const BPO_CHAINPRINT = 0x400;
+
+// Imprime un lote. Devuelve Promise<{ok, fail, errores}>.
+function printBatch(templatePath, units, opts = {}, onProgress, shouldStop) {
+  return new Promise((resolve) => {
+    let tmpDir;
+    try {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'etq-bpac-'));
+    } catch (e) {
+      resolve({ ok: 0, fail: units.length, errores: [{ error: 'no se pudo crear temp: ' + e.message }] });
+      return;
+    }
+    const dataFile = path.join(tmpDir, 'data.json');
+    const scriptFile = path.join(tmpDir, 'print.ps1');
+    const payload = {
+      template: templatePath,
+      printer: opts.printerName || '',
+      fields: { ...DEFAULT_FIELDS, ...(opts.fields || {}) },
+      printOption: opts.corteAuto === false ? BPO_CHAINPRINT : BPO_AUTOCUT,
+      units,
+    };
+    const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {} };
+
+    try {
+      fs.writeFileSync(dataFile, JSON.stringify(payload), 'utf8');
+      fs.writeFileSync(scriptFile, PRINT_PS, 'utf8');
+    } catch (e) {
+      cleanup();
+      resolve({ ok: 0, fail: units.length, errores: [{ error: 'no se pudo escribir temp: ' + e.message }] });
+      return;
+    }
+
+    const child = execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptFile, '-DataFile', dataFile],
+      { windowsHide: true, maxBuffer: 32 * 1024 * 1024 }
+    );
+
+    let ok = 0, fail = 0;
+    const errores = [];
+    let buf = '';
+
+    const procesarLinea = (line) => {
+      const t = line.trim();
+      if (!t) return;
+      let r;
+      try { r = JSON.parse(t); } catch (_) { return; }
+      if (r.fatal) { errores.push({ error: r.error }); return; }
+      if (r.ok) ok++;
+      else { fail++; errores.push({ modelo: r.modelo, talle: r.talle, error: r.error }); }
+      onProgress && onProgress({ done: ok + fail, total: units.length, ok, fail });
+      if (shouldStop && shouldStop()) { try { child.kill(); } catch (_) {} }
+    };
+
+    child.stdout.on('data', (d) => {
+      buf += d.toString();
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        procesarLinea(buf.slice(0, idx));
+        buf = buf.slice(idx + 1);
+      }
+    });
+    child.on('error', (e) => {
+      cleanup();
+      resolve({ ok, fail: units.length - ok, errores: [...errores, { error: 'powershell: ' + e.message }] });
+    });
+    child.on('close', () => {
+      if (buf) procesarLinea(buf);
+      cleanup();
+      resolve({ ok, fail, errores });
+    });
+  });
+}
+
+module.exports = { probe, isAvailable, status, listPrinters, printBatch, DEFAULT_FIELDS };

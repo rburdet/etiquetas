@@ -14,10 +14,9 @@ permissions:
 
 jobs:
   build:
-    # windows-latest pasó a una imagen con Visual Studio 18, que el node-gyp de
-    # electron-rebuild no reconoce ("unsupported version: 18") y winax no compila.
-    # windows-2022 trae VS 2022 (v17), reconocido por node-gyp.
-    runs-on: windows-2022
+    # Ya no hay módulos nativos (b-PAC se maneja por PowerShell), así que no hace
+    # falta compilador ni fijar la imagen.
+    runs-on: windows-latest
     # La URL pública de R2 puede estar como Variable o como Secret; tomamos la
     # que exista. (vars.X lee Variables; secrets.X lee Secrets.)
     env:
@@ -64,27 +63,7 @@ jobs:
           fi
 
       - name: Instalar dependencias
-        # --foreground-scripts muestra la salida de la compilación nativa (winax)
-        run: npm install --foreground-scripts
-
-      - name: Reconstruir winax (b-PAC) contra Electron
-        run: npm run rebuild
-
-      - name: Verificar winax (b-PAC)
-        shell: bash
-        run: |
-          echo "== winax en node_modules =="
-          if [ -d node_modules/winax ]; then
-            echo "carpeta winax: OK"
-            NODES="$(find node_modules/winax -name '*.node' 2>/dev/null)"
-            if [ -n "$NODES" ]; then
-              echo "binario .node: OK"; echo "$NODES"
-            else
-              echo "::warning::winax SIN binario .node (no compiló) -> b-PAC no va a andar"
-            fi
-          else
-            echo "::warning::winax NO instalado (la build nativa falló en npm install) -> b-PAC no va a andar"
-          fi
+        run: npm install
 
       - name: Generar instalador NSIS
         run: npm run dist

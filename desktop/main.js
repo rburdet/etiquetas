@@ -110,9 +110,9 @@ initTelemetria(store.loadSettings());
 
 app.whenReady().then(() => {
   log.info('versiones', { electron: process.versions.electron, chrome: process.versions.chrome });
-  log.info('b-PAC status', bpac.status());
   createWindow();
   initAutoUpdate();
+  bpac.probe().then(() => log.info('b-PAC status', bpac.status()));
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -236,6 +236,7 @@ ipcMain.handle('scrape:start', async () => {
 
 // ---------- impresoras ----------
 ipcMain.handle('printers:list', async () => {
+  await bpac.probe();
   const out = { bpac: bpac.isAvailable(), bpacPrinters: [], sistema: [] };
   try { out.bpacPrinters = bpac.listPrinters(); } catch (e) { log.warn('bpac.listPrinters falló', String(e)); }
   try {
@@ -251,6 +252,7 @@ ipcMain.handle('print:cancel', () => { stopPrint = true; log.info('impresión ca
 
 ipcMain.handle('print:start', async (_e, { units, settings }) => {
   stopPrint = false;
+  await bpac.probe();
   const template = settings.templatePath;
   const usarBpac = settings.usarBpac && bpac.isAvailable() && !!template;
   const modo = usarBpac ? 'bpac' : 'fallback';
@@ -265,7 +267,7 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
   try {
     let resumen;
     if (usarBpac) {
-      resumen = bpac.printBatch(
+      resumen = await bpac.printBatch(
         template, units,
         { printerName: settings.printerName, fields: settings.fields, corteAuto: settings.corteAuto },
         onProgress, shouldStop
