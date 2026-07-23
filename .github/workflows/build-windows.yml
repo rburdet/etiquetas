@@ -61,10 +61,27 @@ jobs:
           fi
 
       - name: Instalar dependencias
-        run: npm install
+        # --foreground-scripts muestra la salida de la compilación nativa (winax)
+        run: npm install --foreground-scripts
 
       - name: Reconstruir winax (b-PAC) contra Electron
         run: npm run rebuild
+
+      - name: Verificar winax (b-PAC)
+        shell: bash
+        run: |
+          echo "== winax en node_modules =="
+          if [ -d node_modules/winax ]; then
+            echo "carpeta winax: OK"
+            NODES="$(find node_modules/winax -name '*.node' 2>/dev/null)"
+            if [ -n "$NODES" ]; then
+              echo "binario .node: OK"; echo "$NODES"
+            else
+              echo "::warning::winax SIN binario .node (no compiló) -> b-PAC no va a andar"
+            fi
+          else
+            echo "::warning::winax NO instalado (la build nativa falló en npm install) -> b-PAC no va a andar"
+          fi
 
       - name: Generar instalador NSIS
         run: npm run dist
