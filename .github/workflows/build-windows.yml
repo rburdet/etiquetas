@@ -1,8 +1,8 @@
 name: Build Windows installer
 
 # Compila el instalador .exe en Windows (incluye winax para b-PAC), le pone una
-# versión automática, lo sube como artefacto y crea un GitHub Release con el .exe
-# como asset descargable. Corre al pushear un tag v* o manualmente desde Actions.
+# versión automática, lo sube como artefacto, crea un Release y lo publica en
+# Cloudflare R2 (para descarga pública + auto-update).
 
 on:
   push:
@@ -10,11 +10,15 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: write   # necesario para crear el Release y subir assets
+  contents: write
 
 jobs:
   build:
     runs-on: windows-latest
+    # La URL pública de R2 puede estar como Variable o como Secret; tomamos la
+    # que exista. (vars.X lee Variables; secrets.X lee Secrets.)
+    env:
+      R2_URL: ${{ vars.R2_PUBLIC_URL || secrets.R2_PUBLIC_URL }}
     defaults:
       run:
         working-directory: desktop
@@ -25,12 +29,23 @@ jobs:
         with:
           node-version: '20'
 
-      # Versión automática: si fue un tag v*, usa esa; si no, 0.1.<run_number>.
-      # Queda reflejada en el nombre del .exe, el tag del Release y en Sentry.
-      - name: Fijar versión y URL de update
+      - name: Diagnóstico de config R2
         shell: bash
         env:
-          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
+          HAS_ACCT: ${{ secrets.R2_ACCOUNT_ID != '' }}
+          HAS_KEY: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+          HAS_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY != '' }}
+          HAS_BUCKET: ${{ secrets.R2_BUCKET != '' }}
+        run: |
+          echo "R2_URL (variable o secret) = '${R2_URL}'"
+          echo "R2_ACCOUNT_ID seteado:      $HAS_ACCT"
+          echo "R2_ACCESS_KEY_ID seteado:   $HAS_KEY"
+          echo "R2_SECRET_ACCESS_KEY set.:  $HAS_SECRET"
+          echo "R2_BUCKET seteado:          $HAS_BUCKET"
+          if [ -z "$R2_URL" ]; then echo '::warning::R2_URL vacío -> el paso de subida a R2 se va a saltear'; fi
+
+      - name: Fijar versión y URL de update
+        shell: bash
         run: |
           if [ "${{ github.ref_type }}" = "tag" ]; then
             V="${GITHUB_REF_NAME#v}"
@@ -40,10 +55,9 @@ jobs:
           echo "Versión: $V"
           npm version "$V" --no-git-tag-version --allow-same-version
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"
-          # inyecta la URL pública de R2 en build.publish (para el auto-update)
-          if [ -n "$R2_PUBLIC_URL" ]; then
-            node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.build.publish=[{provider:'generic',url:process.env.R2_PUBLIC_URL}];fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
-            echo "publish.url = $R2_PUBLIC_URL"
+          if [ -n "$R2_URL" ]; then
+            node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.build.publish=[{provider:'generic',url:process.env.R2_URL}];fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+            echo "publish.url = $R2_URL"
           fi
 
       - name: Instalar dependencias
@@ -64,24 +78,6 @@ jobs:
             desktop/dist/*.blockmap
           if-no-files-found: error
 
-      # Sube el .exe + latest.yml + blockmap a Cloudflare R2 (público, para
-      # descarga directa y para el auto-update). Solo corre si está configurada
-      # la variable R2_PUBLIC_URL (y los secrets de R2).
-      - name: Subir a Cloudflare R2
-        if: ${{ vars.R2_PUBLIC_URL != '' }}
-        shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-        run: |
-          aws s3 cp dist/ "s3://${{ secrets.R2_BUCKET }}/" \
-            --recursive \
-            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
-            --exclude "*" --include "*.exe" --include "*.blockmap" --include "latest.yml"
-
       - name: Crear Release y subir el .exe
         uses: softprops/action-gh-release@v2
         with:
@@ -94,3 +90,19 @@ jobs:
             desktop/dist/*.blockmap
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Sube .exe + latest.yml + blockmap a R2 (público + auto-update).
+      - name: Subir a Cloudflare R2
+        if: ${{ env.R2_URL != '' }}
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          aws s3 cp dist/ "s3://${{ secrets.R2_BUCKET }}/" \
+            --recursive \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
+            --exclude "*" --include "*.exe" --include "*.blockmap" --include "latest.yml"
