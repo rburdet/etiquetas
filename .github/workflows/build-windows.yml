@@ -116,10 +116,15 @@ jobs:
           case "$BUCKET" in *[/.:]*) echo "OJO: el bucket tiene / . o : -> pusiste la URL; debe ser solo el nombre";; esac
           echo "== buckets en la cuenta (si el tuyo no está acá, R2_BUCKET o R2_ACCOUNT_ID están mal) =="
           aws s3 ls --endpoint-url "$EP" || true
-          echo "== subiendo solo los archivos del root de dist/ =="
-          for f in dist/*.exe dist/*.blockmap dist/latest.yml; do
-            echo "-> $f"
-            aws s3 cp "$f" "s3://$BUCKET/" --endpoint-url "$EP"
-          done
-          echo "== contenido del bucket luego de subir =="
+          VER="$APP_VERSION"
+          echo "== subiendo binarios a s3://$BUCKET/$VER/ =="
+          aws s3 cp "dist/Etiquetas-Aikon-Setup-$VER.exe" "s3://$BUCKET/$VER/" --endpoint-url "$EP"
+          aws s3 cp "dist/Etiquetas-Aikon-Setup-$VER.exe.blockmap" "s3://$BUCKET/$VER/" --endpoint-url "$EP"
+          echo "== reescribiendo latest.yml para apuntar a $VER/ y subiéndolo a la raíz =="
+          sed -E "s#(url: |path: )(Etiquetas-Aikon-Setup)#\1$VER/\2#g" dist/latest.yml > latest-root.yml
+          cat latest-root.yml
+          aws s3 cp latest-root.yml "s3://$BUCKET/latest.yml" --endpoint-url "$EP"
+          echo "== raíz del bucket =="
           aws s3 ls "s3://$BUCKET/" --endpoint-url "$EP"
+          echo "== carpeta $VER/ =="
+          aws s3 ls "s3://$BUCKET/$VER/" --endpoint-url "$EP"
