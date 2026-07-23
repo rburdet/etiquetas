@@ -52,23 +52,37 @@ function status() {
 // así que acá devolvemos vacío para no depender de otra llamada a PS.
 function listPrinters() { return []; }
 
-// Script PowerShell que imprime el lote: lee un JSON con {template, printer,
-// fields, printOption, units} y emite una línea JSON por etiqueta con el estado.
+// Script PowerShell que imprime el lote: lee un JSON con {mode, template,
+// printer, fields, printOption, units} y emite una línea JSON por etiqueta.
+// mode "fields": una plantilla con objetos nombrados, se rellenan por etiqueta.
+// mode "files": cada unidad trae su propio .lbx ya generado (templateFile).
 const PRINT_PS = [
   'param([string]$DataFile)',
   '$ErrorActionPreference = "Stop"',
   '$data = Get-Content -Raw -LiteralPath $DataFile | ConvertFrom-Json',
   'try { $doc = New-Object -ComObject bpac.Document } catch { Write-Output (ConvertTo-Json @{fatal=$true; error=$_.Exception.Message} -Compress); exit 1 }',
-  'if (-not $doc.Open($data.template)) { Write-Output (ConvertTo-Json @{fatal=$true; error="no se pudo abrir la plantilla"} -Compress); exit 1 }',
-  'if ($data.printer) { try { $doc.SetPrinter($data.printer, $true) } catch {} }',
+  'if ($data.mode -eq "fields") {',
+  '  if (-not $doc.Open($data.template)) { Write-Output (ConvertTo-Json @{fatal=$true; error="no se pudo abrir la plantilla"} -Compress); exit 1 }',
+  '  if ($data.printer) { try { $doc.SetPrinter($data.printer, $true) } catch {} }',
+  '}',
+  '$abierto = ""',
   'foreach ($u in $data.units) {',
   '  $res = @{ ok=$false; error=$null; talle=$u.talle; modelo=$u.modelo }',
   '  try {',
-  '    $doc.GetObject($data.fields.qr).Text = [string]$u.url',
-  '    $doc.GetObject($data.fields.modelo).Text = [string]$u.modelo',
-  '    $doc.GetObject($data.fields.color).Text = [string]$u.color',
-  '    try { if ($u.sku) { $doc.GetObject($data.fields.art).Text = "ART " + [string]$u.sku } else { $doc.GetObject($data.fields.art).Text = "" } } catch {}',
-  '    try { if ($u.talle) { $doc.GetObject($data.fields.talle).Text = "TALLE " + [char]34 + [string]$u.talle + [char]34 } } catch {}',
+  '    if ($data.mode -eq "files") {',
+  '      if ($abierto -ne $u.templateFile) {',
+  '        if ($abierto) { try { $doc.Close() } catch {} }',
+  '        if (-not $doc.Open($u.templateFile)) { throw "no se pudo abrir la etiqueta generada" }',
+  '        if ($data.printer) { try { $doc.SetPrinter($data.printer, $true) } catch {} }',
+  '        $abierto = $u.templateFile',
+  '      }',
+  '    } else {',
+  '      $doc.GetObject($data.fields.qr).Text = [string]$u.url',
+  '      $doc.GetObject($data.fields.modelo).Text = [string]$u.modelo',
+  '      $doc.GetObject($data.fields.color).Text = [string]$u.color',
+  '      try { if ($u.sku) { $doc.GetObject($data.fields.art).Text = "ART " + [string]$u.sku } else { $doc.GetObject($data.fields.art).Text = "" } } catch {}',
+  '      try { if ($u.talle) { $doc.GetObject($data.fields.talle).Text = "TALLE " + [char]34 + [string]$u.talle + [char]34 } } catch {}',
+  '    }',
   '    if (-not $doc.StartPrint("", $data.printOption)) { throw "StartPrint fallo (impresora offline / sin papel?)" }',
   '    if (-not $doc.PrintOut(1, 0)) { $doc.EndPrint(); throw "PrintOut fallo" }',
   '    $doc.EndPrint()',
@@ -95,7 +109,8 @@ function printBatch(templatePath, units, opts = {}, onProgress, shouldStop) {
     const dataFile = path.join(tmpDir, 'data.json');
     const scriptFile = path.join(tmpDir, 'print.ps1');
     const payload = {
-      template: templatePath,
+      mode: opts.mode === 'files' ? 'files' : 'fields',
+      template: templatePath || '',
       printer: opts.printerName || '',
       fields: { ...DEFAULT_FIELDS, ...(opts.fields || {}) },
       printOption: opts.corteAuto === false ? BPO_CHAINPRINT : BPO_AUTOCUT,

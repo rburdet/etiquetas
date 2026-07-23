@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 const log = require('./logger');
 const store = require('./store');
@@ -10,6 +11,8 @@ const csvImport = require('./csv-import');
 const apiTN = require('./api-tiendanube');
 const bpac = require('./bpac');
 const fallback = require('./print-fallback');
+const labelRender = require('./label-render');
+const lbxGen = require('./lbx-gen');
 
 let Sentry = null;
 try { Sentry = require('@sentry/electron/main'); } catch (_) { Sentry = null; }
@@ -241,6 +244,16 @@ ipcMain.handle('dialog:pick-template', async () => {
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
 });
 
+// diálogo para elegir la imagen de etiqueta (PNG/JPG, p.ej. exportada de Canva)
+ipcMain.handle('dialog:pick-image', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, {
+    title: 'Elegir imagen de etiqueta',
+    filters: [{ name: 'Imágenes', extensions: ['png', 'jpg', 'jpeg'] }, { name: 'Todos', extensions: ['*'] }],
+    properties: ['openFile'],
+  });
+  return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+});
+
 // versión + updates manuales
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('update:check', async () => {
@@ -357,26 +370,75 @@ ipcMain.handle('printers:list', async () => {
 // ---------- impresión ----------
 ipcMain.handle('print:cancel', () => { stopPrint = true; log.info('impresión cancelada por el usuario'); });
 
+// Genera los .lbx (etiqueta-imagen) para el lote: uno por etiqueta única
+// (clave url|talle), o uno solo si el diseño es una imagen estática.
+// Devuelve { tempDir, unitsConArchivo }.
+async function generarLbxDelLote(units, settings) {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'etq-lbx-'));
+  const unitsConArchivo = units.map((u) => ({ ...u }));
+
+  if (settings.disenoEtiqueta === 'imagen' && settings.imagenEtiqueta) {
+    // imagen estática: un único .lbx para todas las unidades
+    const { bgra, width, height } = labelRender.loadStaticImage(settings.imagenEtiqueta, settings);
+    const archivo = path.join(tempDir, 'etiqueta.lbx');
+    fs.writeFileSync(archivo, lbxGen.buildImageLbx(bgra, width, height, settings));
+    for (const u of unitsConArchivo) u.templateFile = archivo;
+    return { tempDir, unitsConArchivo };
+  }
+
+  // layout automático: render por etiqueta única
+  const win = labelRender.createRenderWindow(settings);
+  try {
+    const archivos = new Map(); // url|talle -> ruta
+    let i = 0;
+    for (const u of unitsConArchivo) {
+      const key = u.url + '|' + (u.talle || '');
+      if (!archivos.has(key)) {
+        const { bgra, width, height } = await labelRender.renderUnitToBitmap(win, u, settings);
+        const archivo = path.join(tempDir, 'etq-' + i++ + '.lbx');
+        fs.writeFileSync(archivo, lbxGen.buildImageLbx(bgra, width, height, settings));
+        archivos.set(key, archivo);
+      }
+      u.templateFile = archivos.get(key);
+    }
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
+  }
+  return { tempDir, unitsConArchivo };
+}
+
 ipcMain.handle('print:start', async (_e, { units, settings }) => {
   stopPrint = false;
   await bpac.probe();
-  const template = settings.templatePath;
-  const usarBpac = settings.usarBpac && bpac.isAvailable() && !!template;
+  const template = settings.templatePath; // escape: plantilla propia de P-touch
+  const usarBpac = settings.usarBpac && bpac.isAvailable();
   const modo = usarBpac ? 'bpac' : 'fallback';
+  const fuente = template ? 'plantilla-propia' : (settings.disenoEtiqueta === 'imagen' ? 'imagen' : 'generada');
   log.info('print:start', {
-    modo, etiquetas: units.length, impresora: settings.printerName || '(predeterminada)',
-    template: template || null,
+    modo, fuente, etiquetas: units.length, impresora: settings.printerName || '(predeterminada)',
+    template: template || '(' + fuente + ')',
   });
 
   const onProgress = (prog) => send('print:progress', prog);
   const shouldStop = () => stopPrint;
 
+  let tempDir = null;
   try {
     let resumen;
-    if (usarBpac) {
+    if (usarBpac && template) {
+      // flujo clásico: plantilla propia con campos nombrados
       resumen = await bpac.printBatch(
         template, units,
         { printerName: settings.printerName, fields: settings.fields, corteAuto: settings.corteAuto },
+        onProgress, shouldStop
+      );
+    } else if (usarBpac) {
+      // nuevo default: etiquetas-imagen generadas por la app (sin P-touch)
+      const gen = await generarLbxDelLote(units, settings);
+      tempDir = gen.tempDir;
+      resumen = await bpac.printBatch(
+        null, gen.unitsConArchivo,
+        { mode: 'files', printerName: settings.printerName, corteAuto: settings.corteAuto },
         onProgress, shouldStop
       );
     } else {
@@ -415,5 +477,7 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
   } catch (e) {
     log.error('print:start falló', e && e.stack ? e.stack : String(e));
     throw e;
+  } finally {
+    if (tempDir) { try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {} }
   }
 });

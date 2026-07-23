@@ -104,8 +104,16 @@
           <div id="bpacInstallMsg" class="muted oculto"></div>
           <label>Impresora<select id="selPrinter"></select></label>
           <label class="chk"><input type="checkbox" id="setUsarBpac" /> Impresión directa Brother (recomendado)</label>
+          <label>Diseño de etiqueta
+            <select id="selDiseno">
+              <option value="auto">Automático (lo arma la app)</option>
+              <option value="imagen">Imagen propia (ej: diseño de Canva)</option>
+              <option value="plantilla">Diseño de P-touch (avanzado)</option>
+            </select>
+          </label>
           <div class="campo-plantilla">
-            <button id="btnTemplate" class="btn btn-ghost">Elegir plantilla de etiqueta…</button>
+            <button id="btnImagenEtiqueta" class="btn btn-ghost oculto">Elegir imagen…</button>
+            <button id="btnTemplate" class="btn btn-ghost oculto">Elegir archivo de P-touch…</button>
             <span id="templatePathLabel" class="muted"></span>
           </div>
         </div>

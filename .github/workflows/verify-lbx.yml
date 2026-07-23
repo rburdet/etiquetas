@@ -1,0 +1,120 @@
+name: Verify generated LBX
+
+# Verifica que los .lbx generados por lbx-gen.js son aceptados por el b-PAC
+# REAL: instala el componente en un runner Windows, abre cada muestra vía COM y
+# la exporta a imagen (sin impresora). Los PNG se suben a R2 (verify/) para
+# inspección visual remota.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/lbx-gen.js'
+      - 'desktop/test/gen-sample-lbx.js'
+      - '.github/workflows/verify-lbx.yml'
+  workflow_dispatch: {}
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    env:
+      R2_URL: ${{ vars.R2_PUBLIC_URL || secrets.R2_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar b-PAC (silencioso)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem desktop/vendor/bpac -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw "no hay instalador de b-PAC en desktop/vendor/bpac" }
+          Write-Host "Instalador: $($exe.FullName)"
+          # probar flags comunes de instalación silenciosa
+          $flags = @('/S','/quiet /norestart','/s /v"/qn"','-ai')
+          $ok = $false
+          foreach ($f in $flags) {
+            Write-Host "Probando flags: $f"
+            $p = Start-Process -FilePath $exe.FullName -ArgumentList $f -Wait -PassThru
+            Write-Host "  exit: $($p.ExitCode)"
+            # ¿quedó registrado el COM?
+            try { $d = New-Object -ComObject bpac.Document; if ($d) { $ok = $true; break } } catch {}
+          }
+          if (-not $ok) { throw "b-PAC no quedó registrado tras la instalación silenciosa" }
+          Write-Host "✓ COM bpac.Document disponible"
+
+      - name: Generar .lbx de muestra
+        shell: bash
+        run: |
+          mkdir -p out
+          node desktop/test/gen-sample-lbx.js out
+          ls -la out/
+
+      - name: Abrir y exportar con b-PAC (COM real)
+        shell: pwsh
+        run: |
+          $doc = New-Object -ComObject bpac.Document
+          $fallas = 0
+          Get-ChildItem out -Filter *.lbx | ForEach-Object {
+            $f = $_.FullName
+            Write-Host "== $($_.Name) =="
+            if (-not $doc.Open($f)) {
+              Write-Host "::error::b-PAC NO pudo abrir $($_.Name) (ErrorCode: $($doc.ErrorCode))"
+              $script:fallas++
+              return
+            }
+            Write-Host "  Open: OK (ancho: $($doc.Width)pt largo: $($doc.Length)pt)"
+            # Export: 4 = bexBmp (bitmap) a 300dpi, sin impresora
+            $out = $f -replace '\.lbx$', '.bmp'
+            if (-not $doc.Export(4, $out, 300)) {
+              Write-Host "::error::Export falló para $($_.Name) (ErrorCode: $($doc.ErrorCode))"
+              $script:fallas++
+            } else {
+              Write-Host "  Export: OK -> $out"
+            }
+            $doc.Close()
+          }
+          if ($fallas -gt 0) { throw "$fallas archivo(s) fallaron con b-PAC" }
+
+      - name: Convertir BMP a PNG
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem out -Filter *.bmp | ForEach-Object {
+            $png = $_.FullName -replace '\.bmp$', '.png'
+            $img = [System.Drawing.Image]::FromFile($_.FullName)
+            $img.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+            $img.Dispose()
+            Write-Host "PNG: $png"
+          }
+
+      - name: Subir renders como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbx-renders
+          path: out/*.png
+          if-no-files-found: error
+
+      - name: Subir renders a R2 (verify/)
+        if: ${{ env.R2_URL != '' }}
+        shell: bash
+        env:
+          RAW_KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RAW_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RAW_ACCT: ${{ secrets.R2_ACCOUNT_ID }}
+          RAW_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          clean() { printf '%s' "$1" | tr -d '[:space:]'; }
+          export AWS_ACCESS_KEY_ID="$(clean "$RAW_KEY")"
+          export AWS_SECRET_ACCESS_KEY="$(clean "$RAW_SECRET")"
+          EP="https://$(clean "$RAW_ACCT").r2.cloudflarestorage.com"
+          BUCKET="$(clean "$RAW_BUCKET")"
+          for f in out/*.png; do
+            aws s3 cp "$f" "s3://$BUCKET/verify/" --endpoint-url "$EP"
+          done
+          echo "Renders en: ${R2_URL}verify/"

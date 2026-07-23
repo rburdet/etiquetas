@@ -99,12 +99,28 @@ function cablearEventos() {
     settings.printerName = $('selPrinter').value;
     await window.api.saveSettings(settings);
   });
+  $('selDiseno').addEventListener('change', async () => {
+    const v = $('selDiseno').value;
+    settings.disenoEtiqueta = v === 'imagen' ? 'imagen' : 'auto';
+    if (v !== 'plantilla') settings.templatePath = '';
+    if (v !== 'imagen') settings.imagenEtiqueta = '';
+    await window.api.saveSettings(settings);
+    mostrarDiseno();
+  });
   $('btnTemplate').addEventListener('click', async () => {
     const ruta = await window.api.pickTemplate();
     if (!ruta) return;
     settings.templatePath = ruta;
     await window.api.saveSettings(settings);
-    mostrarPlantilla();
+    mostrarDiseno();
+  });
+  $('btnImagenEtiqueta').addEventListener('click', async () => {
+    const ruta = await window.api.pickImage();
+    if (!ruta) return;
+    settings.imagenEtiqueta = ruta;
+    settings.disenoEtiqueta = 'imagen';
+    await window.api.saveSettings(settings);
+    mostrarDiseno();
   });
   $('btnInstalarBpac').addEventListener('click', async () => {
     const msg = $('bpacInstallMsg');
@@ -122,7 +138,7 @@ function volcarSettingsAInputs() {
   $('setApiStoreId').value = settings.apiStoreId || '';
   $('setApiToken').value = settings.apiToken || '';
   actualizarEstadoApi();
-  mostrarPlantilla();
+  mostrarDiseno();
 }
 
 function apiConfigurada() {
@@ -135,11 +151,22 @@ function actualizarEstadoApi() {
     : 'Sin conexión configurada: el catálogo se actualiza leyendo la página de la tienda (más lento) o importando un CSV.';
 }
 
-function mostrarPlantilla() {
+function mostrarDiseno() {
   const el = $('templatePathLabel');
-  const ruta = settings.templatePath || '';
-  el.textContent = ruta ? ruta.split(/[\\/]/).pop() : '(ninguna elegida)';
-  el.title = ruta;
+  const modo = settings.templatePath ? 'plantilla' : (settings.disenoEtiqueta === 'imagen' ? 'imagen' : 'auto');
+  $('selDiseno').value = modo;
+  $('btnImagenEtiqueta').classList.toggle('oculto', modo !== 'imagen');
+  $('btnTemplate').classList.toggle('oculto', modo !== 'plantilla');
+  if (modo === 'plantilla') {
+    el.textContent = settings.templatePath.split(/[\\/]/).pop();
+    el.title = settings.templatePath;
+  } else if (modo === 'imagen') {
+    el.textContent = settings.imagenEtiqueta ? settings.imagenEtiqueta.split(/[\\/]/).pop() : '(elegí una imagen)';
+    el.title = settings.imagenEtiqueta || '';
+  } else {
+    el.textContent = 'La app arma la etiqueta con los datos de cada producto.';
+    el.title = '';
+  }
 }
 
 // ---------- IPC (eventos del main) ----------

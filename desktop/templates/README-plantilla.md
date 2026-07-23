@@ -1,4 +1,10 @@
-# Plantilla de etiqueta para b-PAC (.lbx)
+# Plantilla de etiqueta para b-PAC (.lbx) — OPCIONAL
+
+> **Ya no hace falta P-touch Editor.** Desde la versión con "Diseño de etiqueta"
+> la app genera las etiquetas sola (opción **Automático**) o usa una **imagen
+> propia** (ej. exportada de Canva). Esta guía queda solo para el caso avanzado
+> de querer un diseño hecho en P-touch (opción "Diseño de P-touch").
+
 
 La confirmación real por etiqueta (contar las que salieron / fallaron de verdad)
 usa **Brother b-PAC**, que imprime a partir de una plantilla `.lbx` diseñada en
