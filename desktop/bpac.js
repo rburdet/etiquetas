@@ -15,12 +15,15 @@
 // Todo va con try/catch defensivo; si algún método difiere, se ajusta acá.
 
 let winax = null;
+let winaxError = null;
 try {
   // require perezoso: en Linux/Mac winax no está (optionalDependency) y no rompe.
   winax = require('winax');
-} catch (_) {
+} catch (e) {
   winax = null;
+  winaxError = String(e && e.message ? e.message : e);
 }
+let lastComError = null;
 
 // Nombres de los objetos dentro del .lbx (se pueden sobrescribir desde settings).
 const DEFAULT_FIELDS = {
@@ -38,9 +41,22 @@ function isAvailable() {
     const ok = !!doc;
     try { doc.Close(); } catch (_) {}
     return ok;
-  } catch (_) {
+  } catch (e) {
+    lastComError = String(e && e.message ? e.message : e);
     return false;
   }
+}
+
+// diagnóstico: por qué b-PAC está o no disponible (va al log)
+function status() {
+  const avail = isAvailable();
+  return {
+    platform: process.platform,
+    winaxLoaded: !!winax,
+    winaxError,
+    comOk: avail,
+    comError: avail ? null : lastComError,
+  };
 }
 
 function setText(doc, name, value) {
@@ -127,4 +143,4 @@ function printBatch(templatePath, units, opts = {}, onProgress, shouldStop) {
   return { ok, fail, errores };
 }
 
-module.exports = { isAvailable, listPrinters, printBatch, DEFAULT_FIELDS };
+module.exports = { isAvailable, status, listPrinters, printBatch, DEFAULT_FIELDS };

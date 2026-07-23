@@ -102,13 +102,15 @@ function createWindow() {
   }
 }
 
+// Init TEMPRANO (antes del evento 'ready'): Sentry exige inicializarse antes del
+// ready, y store/log no dependen del ready. app.getPath('userData') es válido acá.
+store.init(app.getPath('userData'));
+log.init(app.getPath('userData'));
+initTelemetria(store.loadSettings());
+
 app.whenReady().then(() => {
-  const userData = app.getPath('userData');
-  store.init(userData);
-  log.init(userData);
-  initTelemetria(store.loadSettings());
   log.info('versiones', { electron: process.versions.electron, chrome: process.versions.chrome });
-  log.info('b-PAC disponible al inicio', bpac.isAvailable());
+  log.info('b-PAC status', bpac.status());
   createWindow();
   initAutoUpdate();
   app.on('activate', () => {

@@ -41,6 +41,9 @@
         ]
       }
     ],
+    "asarUnpack": [
+      "**/node_modules/winax/**"
+    ],
     "artifactName": "Etiquetas-Aikon-Setup-${version}.${ext}",
     "publish": [
       {
