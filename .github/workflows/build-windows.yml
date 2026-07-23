@@ -27,8 +27,10 @@ jobs:
 
       # Versión automática: si fue un tag v*, usa esa; si no, 0.1.<run_number>.
       # Queda reflejada en el nombre del .exe, el tag del Release y en Sentry.
-      - name: Fijar versión
+      - name: Fijar versión y URL de update
         shell: bash
+        env:
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
         run: |
           if [ "${{ github.ref_type }}" = "tag" ]; then
             V="${GITHUB_REF_NAME#v}"
@@ -38,6 +40,11 @@ jobs:
           echo "Versión: $V"
           npm version "$V" --no-git-tag-version --allow-same-version
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          # inyecta la URL pública de R2 en build.publish (para el auto-update)
+          if [ -n "$R2_PUBLIC_URL" ]; then
+            node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.build.publish=[{provider:'generic',url:process.env.R2_PUBLIC_URL}];fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+            echo "publish.url = $R2_PUBLIC_URL"
+          fi
 
       - name: Instalar dependencias
         run: npm install
@@ -46,8 +53,7 @@ jobs:
         run: npm run rebuild
 
       - name: Generar instalador NSIS
-        # inyecta la URL pública de R2 para que el auto-update sepa dónde buscar
-        run: npm run dist -- -c.publish.url="${{ vars.R2_PUBLIC_URL || 'https://example.invalid/' }}"
+        run: npm run dist
 
       - name: Subir instalador como artefacto
         uses: actions/upload-artifact@v4
