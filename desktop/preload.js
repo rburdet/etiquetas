@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('api', {
   saveSettings: (s) => ipcRenderer.invoke('settings:save', s),
   loadCatalog: () => ipcRenderer.invoke('catalog:load'),
   importCsv: () => ipcRenderer.invoke('catalog:import-csv'),
+  clearCatalog: () => ipcRenderer.invoke('catalog:clear'),
   syncApi: () => ipcRenderer.invoke('api:sync'),
   getHistory: () => ipcRenderer.invoke('history:get'),
   pickTemplate: () => ipcRenderer.invoke('dialog:pick-template'),

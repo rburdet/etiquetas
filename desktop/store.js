@@ -41,6 +41,7 @@ const DEFAULT_SETTINGS = {
   // 'imagen' = imagen completa elegida por el usuario (p.ej. PNG de Canva)
   disenoEtiqueta: 'auto',
   imagenEtiqueta: '', // ruta de la imagen cuando disenoEtiqueta = 'imagen'
+  mostrarLogo: true, // logo de la marca arriba de la etiqueta (layout automático)
   fields: { qr: 'qr', modelo: 'modelo', art: 'art', talle: 'talle', color: 'color' },
   // telemetría (Sentry)
   telemetria: true, // enviar reportes de error; se puede desactivar (aplica al reiniciar)
@@ -48,6 +49,9 @@ const DEFAULT_SETTINGS = {
 };
 
 function loadCatalog() { return readJSON('catalogo.json', null); }
+function clearCatalog() {
+  try { fs.unlinkSync(file('catalogo.json')); } catch (_) {}
+}
 function saveCatalog(productos, extra) {
   const payload = { fecha: new Date().toISOString(), total: productos.length, productos, ...(extra || {}) };
   writeJSON('catalogo.json', payload);
@@ -67,6 +71,6 @@ function addHistory(entrada) {
 }
 
 module.exports = {
-  init, loadCatalog, saveCatalog, loadSettings, saveSettings,
+  init, loadCatalog, saveCatalog, clearCatalog, loadSettings, saveSettings,
   loadHistory, addHistory, DEFAULT_SETTINGS,
 };

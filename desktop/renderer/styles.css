@@ -50,6 +50,8 @@ body {
 .btn-primary:hover { background: #1d4ed8; }
 .btn-primary:disabled, .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-ghost { background: transparent; }
+.btn-danger { background: #fff; border-color: #fca5a5; color: var(--fail); }
+.btn-danger:hover { background: #fef2f2; }
 
 /* ---------- progreso ---------- */
 .progreso {
@@ -144,6 +146,7 @@ body {
   line-height: 1.15;
   gap: 0.6mm;
 }
+.label-logo { width: 80%; max-height: 9mm; object-fit: contain; margin-bottom: 1mm; }
 .label-modelo { font-weight: 800; font-size: 5mm; text-transform: uppercase; }
 .label-art { font-weight: 700; font-size: 4mm; }
 .label-talle { font-weight: 700; font-size: 4.5mm; }

@@ -27,8 +27,14 @@ function init(userData) {
   info('===== app iniciada =====', { userData, node: process.version, platform: process.platform });
 }
 
+// hora local de Argentina (GMT-3, sin horario de verano) en formato legible
+const FMT = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Argentina/Buenos_Aires',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+});
 function stamp() {
-  return new Date().toISOString();
+  return FMT.format(new Date()).replace(' ', 'T') + '-03:00';
 }
 
 function fmt(x) {

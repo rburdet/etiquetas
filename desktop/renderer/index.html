@@ -104,6 +104,7 @@
           <div id="bpacInstallMsg" class="muted oculto"></div>
           <label>Impresora<select id="selPrinter"></select></label>
           <label class="chk"><input type="checkbox" id="setUsarBpac" /> Impresión directa Brother (recomendado)</label>
+          <label class="chk"><input type="checkbox" id="setLogo" /> Incluir el logo en la etiqueta</label>
           <label>Diseño de etiqueta
             <select id="selDiseno">
               <option value="auto">Automático (lo arma la app)</option>
@@ -124,6 +125,12 @@
           <button id="btnBuscarUpdate" class="btn">Buscar actualizaciones</button>
           <div id="updateEstado" class="muted"></div>
           <button id="btnInstalarUpdate" class="btn btn-primary oculto">Reiniciar y actualizar</button>
+        </div>
+
+        <div class="card">
+          <h2>Catálogo</h2>
+          <p class="muted">Borra todos los productos cargados. La próxima actualización trae todo de nuevo desde cero.</p>
+          <button id="btnBorrarCatalogo" class="btn btn-danger">Borrar catálogo</button>
         </div>
 
         <div class="card">

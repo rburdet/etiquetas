@@ -172,6 +172,13 @@ ipcMain.handle('settings:save', (_e, s) => store.saveSettings(s));
 ipcMain.handle('catalog:load', () => store.loadCatalog());
 ipcMain.handle('history:get', () => store.loadHistory());
 
+// borrar el catálogo por completo (empezar de cero)
+ipcMain.handle('catalog:clear', () => {
+  store.clearCatalog();
+  log.info('catálogo borrado por el usuario');
+  return true;
+});
+
 // sincronizar catálogo vía API oficial (si hay credenciales configuradas)
 const FULL_SYNC_CADA_MS = 7 * 24 * 3600 * 1000; // full semanal para purgar eliminados
 

@@ -19,6 +19,13 @@ const keyOf = (url, talle) => url + SEP + talle;
 const tallesDe = (p) => (p.talles && p.talles.length ? p.talles : ['']);
 const $ = (id) => document.getElementById(id);
 
+// fechas siempre en hora argentina (GMT-3), independiente de la config de Windows
+const fechaLocal = (iso) => new Date(iso).toLocaleString('es-AR', {
+  timeZone: 'America/Argentina/Buenos_Aires',
+  day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hour12: false,
+});
+
 init();
 
 async function init() {
@@ -35,7 +42,7 @@ async function init() {
     renderGrilla();
     poblarCategorias();
     $('estadoCatalogo').textContent =
-      `${guardado.total} productos · actualizado ${new Date(guardado.fecha).toLocaleString('es-AR')}`;
+      `${guardado.total} productos · actualizado ${fechaLocal(guardado.fecha)}`;
   }
   await cargarImpresoras();
   await cargarHistorial();
@@ -91,6 +98,7 @@ function cablearEventos() {
     });
   };
   bind('setUsarBpac', 'usarBpac', 'bool');
+  bind('setLogo', 'mostrarLogo', 'bool');
   bind('setApiStoreId', 'apiStoreId', 'txt');
   bind('setApiToken', 'apiToken', 'txt');
   $('setApiStoreId').addEventListener('change', actualizarEstadoApi);
@@ -122,6 +130,16 @@ function cablearEventos() {
     await window.api.saveSettings(settings);
     mostrarDiseno();
   });
+  $('btnBorrarCatalogo').addEventListener('click', async () => {
+    if (!confirm('¿Borrar todos los productos cargados? Esta acción no se puede deshacer.')) return;
+    await window.api.clearCatalog();
+    productos = [];
+    cantidades.clear();
+    renderGrilla();
+    poblarCategorias();
+    actualizarResumen();
+    $('estadoCatalogo').textContent = 'Catálogo vacío. Tocá "Actualizar catálogo" o "Importar CSV".';
+  });
   $('btnInstalarBpac').addEventListener('click', async () => {
     const msg = $('bpacInstallMsg');
     msg.classList.remove('oculto');
@@ -135,6 +153,7 @@ function cablearEventos() {
 
 function volcarSettingsAInputs() {
   $('setUsarBpac').checked = settings.usarBpac;
+  $('setLogo').checked = settings.mostrarLogo !== false;
   $('setApiStoreId').value = settings.apiStoreId || '';
   $('setApiToken').value = settings.apiToken || '';
   actualizarEstadoApi();
@@ -233,7 +252,7 @@ function aplicarCatalogo(payload) {
   poblarCategorias();
   const extra = payload.cambios != null ? ` · ${payload.cambios} cambio${payload.cambios === 1 ? '' : 's'}` : '';
   $('estadoCatalogo').textContent =
-    `${payload.total} productos · actualizado ${new Date(payload.fecha).toLocaleString('es-AR')}${extra}`;
+    `${payload.total} productos · actualizado ${fechaLocal(payload.fecha)}${extra}`;
 }
 
 // ---------- importar CSV ----------
@@ -249,7 +268,7 @@ async function importarCsv() {
   renderGrilla();
   poblarCategorias();
   $('estadoCatalogo').textContent =
-    `${r.total} productos · importados ${new Date(r.fecha).toLocaleString('es-AR')}`;
+    `${r.total} productos · importados ${fechaLocal(r.fecha)}`;
   actualizarResumen();
 }
 
@@ -291,7 +310,7 @@ async function cargarHistorial() {
     det.className = 'hist-entrada';
 
     const sum = document.createElement('summary');
-    const fecha = new Date(h.fecha).toLocaleString('es-AR');
+    const fecha = fechaLocal(h.fecha);
     const estado = h.fail > 0
       ? `<span class="fail">${h.fail} fallaron</span>`
       : '<span class="ok">todo ok</span>';
@@ -501,6 +520,13 @@ function buildLabelEl(unit, s) {
   info.appendChild(linea('label-color', unit.color || ''));
   if (unit.sku) info.appendChild(linea('label-art', 'ART ' + unit.sku));
 
+  if (s.mostrarLogo !== false) {
+    const logo = document.createElement('img');
+    logo.className = 'label-logo';
+    logo.src = 'logo.png';
+    logo.alt = '';
+    label.appendChild(logo);
+  }
   label.appendChild(info);
   label.appendChild(qrBox);
   return label;
