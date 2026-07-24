@@ -11,6 +11,7 @@ on:
     paths:
       - 'desktop/lbx-gen.js'
       - 'desktop/test/gen-sample-lbx.js'
+      - 'desktop/vendor/bpac/**'
       - '.github/workflows/verify-lbx.yml'
   workflow_dispatch: {}
 
