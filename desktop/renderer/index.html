@@ -33,7 +33,7 @@
       <div class="layout">
         <main class="panel-grilla">
           <div class="filtros">
-            <input id="buscar" type="search" placeholder="Buscar modelo o color…" />
+            <input id="buscar" type="text" autofocus placeholder="Buscar modelo o color…" />
             <select id="filtroCategoria"><option value="">Todas las categorías</option></select>
             <label class="chk"><input type="checkbox" id="soloSeleccionados" /> Solo seleccionados</label>
             <label class="chk"><input type="checkbox" id="ocultarSinStock" /> Ocultar sin stock</label>
@@ -54,25 +54,24 @@
             </div>
           </div>
         </main>
+      </div>
 
-        <aside class="panel-lado">
-          <div class="card resumen">
-            <div class="resumen-linea">Ítems seleccionados: <strong id="resItems">0</strong></div>
-            <div class="resumen-linea">Etiquetas a imprimir: <strong id="resTotal">0</strong></div>
-            <button id="btnImprimir" class="btn btn-primary" disabled>Imprimir</button>
-          </div>
-
-          <div id="contador" class="card contador oculto">
-            <h2>Impresión</h2>
-            <div class="cont-linea ok">Impresas: <strong id="contOk">0</strong></div>
-            <div class="cont-linea fail">Fallaron: <strong id="contFail">0</strong></div>
-            <div id="contProgreso" class="muted"></div>
-            <details id="detalleErrores" class="oculto">
-              <summary>Ver errores</summary>
-              <ul id="listaErrores"></ul>
-            </details>
-          </div>
-        </aside>
+      <!-- barra de acciones: siempre visible abajo -->
+      <div class="barra-acciones">
+        <div class="ba-resumen">
+          Seleccionados: <strong id="resItems">0</strong> ítems ·
+          <strong id="resTotal">0</strong> etiquetas
+        </div>
+        <div id="contador" class="ba-contador oculto">
+          <span class="ok">Impresas: <strong id="contOk">0</strong></span>
+          <span class="fail">Fallaron: <strong id="contFail">0</strong></span>
+          <span id="contProgreso" class="muted"></span>
+          <details id="detalleErrores" class="oculto">
+            <summary>Ver errores</summary>
+            <ul id="listaErrores"></ul>
+          </details>
+        </div>
+        <button id="btnImprimir" class="btn btn-primary" disabled>Imprimir</button>
       </div>
     </div>
 

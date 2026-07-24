@@ -59,8 +59,19 @@ function cablearEventos() {
       document.querySelectorAll('.tab-pane').forEach((p) =>
         p.classList.toggle('activa', p.id === 'tab-' + btn.dataset.tab));
       if (btn.dataset.tab === 'historial') cargarHistorial();
+      if (btn.dataset.tab === 'productos') setTimeout(() => $('buscar').focus(), 0);
     });
   }
+
+  // el buscador siempre accesible: foco al iniciar y con la tecla "/"
+  setTimeout(() => $('buscar').focus(), 100);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement !== $('buscar') &&
+        !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      $('buscar').focus();
+    }
+  });
 
   $('btnActualizar').addEventListener('click', actualizarCatalogo);
   $('btnImportarCsv').addEventListener('click', importarCsv);

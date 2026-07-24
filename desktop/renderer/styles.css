@@ -157,6 +157,22 @@ body {
 /* preview: el label se muestra con un borde para verlo */
 .preview .label { border: 1px solid var(--border); }
 
+/* ---------- barra de acciones (abajo, siempre visible) ---------- */
+.barra-acciones {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+  background: var(--card); border-top: 1px solid var(--border);
+  padding: 12px 18px; display: flex; align-items: center; gap: 20px;
+  box-shadow: 0 -2px 10px rgba(0,0,0,.07);
+}
+.ba-resumen { font-size: 14px; }
+.ba-contador { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.ba-contador .ok strong { color: var(--ok); }
+.ba-contador .fail strong { color: var(--fail); }
+.ba-contador details { position: relative; }
+.ba-contador summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.barra-acciones .btn-primary { margin-left: auto; min-width: 170px; padding: 10px 18px; font-size: 15px; }
+#tab-productos .layout { padding-bottom: 86px; } /* que la tabla no quede tapada */
+
 /* ---------- solapas ---------- */
 .tabs { display: flex; gap: 4px; margin: 0 16px; }
 .tab-btn {
