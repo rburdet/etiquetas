@@ -231,8 +231,9 @@ function aplicarCatalogo(payload) {
   productos = payload.productos;
   renderGrilla();
   poblarCategorias();
+  const extra = payload.cambios != null ? ` · ${payload.cambios} cambio${payload.cambios === 1 ? '' : 's'}` : '';
   $('estadoCatalogo').textContent =
-    `${payload.total} productos · actualizado ${new Date(payload.fecha).toLocaleString('es-AR')}`;
+    `${payload.total} productos · actualizado ${new Date(payload.fecha).toLocaleString('es-AR')}${extra}`;
 }
 
 // ---------- importar CSV ----------

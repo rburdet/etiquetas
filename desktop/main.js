@@ -173,20 +173,57 @@ ipcMain.handle('catalog:load', () => store.loadCatalog());
 ipcMain.handle('history:get', () => store.loadHistory());
 
 // sincronizar catálogo vía API oficial (si hay credenciales configuradas)
+const FULL_SYNC_CADA_MS = 7 * 24 * 3600 * 1000; // full semanal para purgar eliminados
+
 ipcMain.handle('api:sync', async () => {
   const settings = store.loadSettings();
   const storeId = String(settings.apiStoreId || '').trim();
   const token = String(settings.apiToken || '').trim();
   if (!storeId || !token) return { error: 'faltan las credenciales de Tiendanube' };
-  log.info('api:sync inicio', { storeId });
+
+  const previo = store.loadCatalog();
+  const sync = (previo && previo.sync) || {};
+  const ahora = new Date().toISOString();
+  // incremental solo si el catálogo actual vino de la API y el último full es reciente
+  const incremental = !!(previo && previo.productos && previo.productos.length &&
+    sync.fuente === 'api' && sync.ultimaSync && sync.ultimaFull &&
+    (Date.now() - Date.parse(sync.ultimaFull)) < FULL_SYNC_CADA_MS);
+
+  log.info('api:sync inicio', { storeId, incremental });
   try {
+    const onProgress = ({ done, total }) => send('scrape:progress', { done, total, ok: done, fail: 0 });
+
+    if (incremental) {
+      // margen de 10 min para cubrir desfasajes de reloj entre syncs
+      const desde = new Date(Date.parse(sync.ultimaSync) - 10 * 60 * 1000).toISOString();
+      const cambiados = await apiTN.fetchAllProducts(
+        { storeId, token, storeBase: settings.storeBase, updatedAtMin: desde },
+        onProgress
+      );
+      // merge por slug: se reemplazan todas las filas del producto cambiado;
+      // los despublicados (publicado=false) salen del catálogo
+      const slugsCambiados = new Set(cambiados.map((r) => r.slug));
+      const productos = previo.productos.filter((p) => !slugsCambiados.has(p.slug));
+      productos.push(...cambiados.filter((r) => r.publicado !== false));
+      const payload = store.saveCatalog(productos, {
+        sync: { fuente: 'api', ultimaSync: ahora, ultimaFull: sync.ultimaFull },
+        cambios: slugsCambiados.size,
+      });
+      log.info('api:sync incremental OK', { cambiados: slugsCambiados.size, total: productos.length });
+      sentryEvent(`Sync API incremental: ${slugsCambiados.size} cambios (total ${productos.length})`, 'info',
+        { cambios: slugsCambiados.size, total: productos.length });
+      return payload;
+    }
+
     const productos = await apiTN.fetchAllProducts(
       { storeId, token, storeBase: settings.storeBase },
-      ({ done, total }) => send('scrape:progress', { done, total, ok: done, fail: 0 })
+      onProgress
     );
     if (!productos.length) throw new Error('la API no devolvió productos');
-    const payload = store.saveCatalog(productos);
-    log.info('api:sync OK', { productos: productos.length });
+    const payload = store.saveCatalog(productos, {
+      sync: { fuente: 'api', ultimaSync: ahora, ultimaFull: ahora },
+    });
+    log.info('api:sync full OK', { productos: productos.length });
     sentryEvent(`Sync API OK: ${productos.length} productos`, 'info', { productos: productos.length });
     return payload;
   } catch (e) {

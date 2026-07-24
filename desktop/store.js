@@ -48,8 +48,8 @@ const DEFAULT_SETTINGS = {
 };
 
 function loadCatalog() { return readJSON('catalogo.json', null); }
-function saveCatalog(productos) {
-  const payload = { fecha: new Date().toISOString(), total: productos.length, productos };
+function saveCatalog(productos, extra) {
+  const payload = { fecha: new Date().toISOString(), total: productos.length, productos, ...(extra || {}) };
   writeJSON('catalogo.json', payload);
   return payload;
 }

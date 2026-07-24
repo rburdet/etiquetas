@@ -24,8 +24,8 @@ function normName(s) {
   return val(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }
 
-async function fetchPage(storeId, token, page) {
-  const url = `${API_BASE}/${encodeURIComponent(storeId)}/products?per_page=${PER_PAGE}&page=${page}&published=true`;
+async function fetchPage(storeId, token, page, extraQuery = '&published=true') {
+  const url = `${API_BASE}/${encodeURIComponent(storeId)}/products?per_page=${PER_PAGE}&page=${page}${extraQuery}`;
   const res = await fetch(url, {
     headers: {
       'Authentication': 'bearer ' + token,
@@ -62,6 +62,7 @@ function mapProduct(prod, storeBase) {
   // sin atributos declarados pero con valores: asumir único atributo = talle
   if (iTalle < 0 && iColor < 0 && attrs.length <= 1) iTalle = 0;
 
+  const publicado = prod.published !== false; // para el merge incremental
   const porColor = new Map();
   for (const v of prod.variants || []) {
     const values = (v.values || []).map(val);
@@ -72,6 +73,7 @@ function mapProduct(prod, storeBase) {
       porColor.set(key, {
         url,
         slug,
+        publicado,
         modelo,
         color,
         colores: color ? [color] : [],
@@ -102,7 +104,7 @@ function mapProduct(prod, storeBase) {
   // producto sin variantes: fila única igual
   if (!porColor.size) {
     porColor.set('', {
-      url, slug, modelo, color: '', colores: [], talles: [], stockPorTalle: {},
+      url, slug, publicado, modelo, color: '', colores: [], talles: [], stockPorTalle: {},
       disponible: true, precio: null, sku: null,
       categoria: categoriaNames, categoriaStr: categoriaNames.join(' / '),
       imagen, lastmod: prod.updated_at || '', enriquecido: true, fuente: 'api',
@@ -111,15 +113,25 @@ function mapProduct(prod, storeBase) {
   return [...porColor.values()];
 }
 
-// Descarga todo el catálogo. onProgress({done,total}) por página (total estimado).
-async function fetchAllProducts({ storeId, token, storeBase }, onProgress) {
+// Descarga el catálogo. onProgress({done,total}) por página (total estimado).
+// opts.updatedAtMin: solo productos modificados desde esa fecha (incremental).
+// En modo incremental NO se filtra published=true, para enterarnos de los
+// productos despublicados (vienen con publicado=false y el caller los saca).
+async function fetchAllProducts({ storeId, token, storeBase, updatedAtMin }, onProgress) {
   const base = (storeBase || '').replace(/\/+$/, '');
+  const extraQuery = updatedAtMin
+    ? '&updated_at_min=' + encodeURIComponent(updatedAtMin)
+    : '&published=true';
   const productos = [];
   let page = 1;
   while (page <= MAX_PAGES) {
-    const data = await fetchPage(storeId, token, page);
+    const data = await fetchPage(storeId, token, page, extraQuery);
     if (data === null) continue; // 429: reintentar la misma página
-    if (!Array.isArray(data)) throw new Error('respuesta inesperada de la API');
+    if (!Array.isArray(data)) {
+      // algunas APIs devuelven 404/objeto vacío cuando no hay resultados del filtro
+      if (updatedAtMin && page === 1) return [];
+      throw new Error('respuesta inesperada de la API');
+    }
     for (const prod of data) productos.push(...mapProduct(prod, base));
     onProgress && onProgress({ done: page, total: data.length < PER_PAGE ? page : page + 1 });
     if (data.length < PER_PAGE) break;
