@@ -35,39 +35,42 @@ jobs:
           function Test-Bpac {
             try { $d = New-Object -ComObject bpac.Document; return ($null -ne $d) } catch { return $false }
           }
-          $exe = Get-ChildItem desktop/vendor/bpac -Filter *.exe | Select-Object -First 1
-          if (-not $exe) { throw "no hay instalador de b-PAC en desktop/vendor/bpac" }
-          Write-Host "Instalador: $($exe.FullName)"
-
-          # 1) método preferido: extraer el .exe con 7-Zip y buscar el MSI interno
-          #    (msiexec /qn es silencioso garantizado; el wizard del exe no lo es)
-          7z x $exe.FullName -oext -y | Select-Object -Last 2
-          $msis = Get-ChildItem ext -Recurse -Filter *.msi -ErrorAction SilentlyContinue
-          Write-Host "MSI encontrados: $($msis.Count)"
+          # 1) método preferido: el MSI del b-PAC Client Component en vendor/bpac
+          #    (msiexec /qn es silencioso garantizado; además es el paquete que
+          #    Brother permite redistribuir, a diferencia del SDK)
+          $msis = Get-ChildItem desktop/vendor/bpac -Filter *.msi -ErrorAction SilentlyContinue
           foreach ($m in $msis) {
             Write-Host "msiexec /i $($m.Name) /qn"
             $p = Start-Process msiexec -ArgumentList "/i `"$($m.FullName)`" /qn /norestart" -PassThru
-            if (-not $p.WaitForExit(300000)) { $p.Kill() ; Write-Host "  (timeout)" }
+            if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host "  (timeout)" }
             else { Write-Host "  exit: $($p.ExitCode)" }
             if (Test-Bpac) { break }
           }
 
-          # 2) fallback: flags de instalación silenciosa con timeout de 3 min c/u
+          # 2) fallback: el SDK .exe (SFX CAB -> InstallShield InstallScript).
+          #    Extraemos el CAB y probamos setup2.exe con respuesta silenciosa.
           if (-not (Test-Bpac)) {
-            $flags = @('/S','/s','/quiet /norestart','/VERYSILENT /NORESTART','/s /v"/qn"')
-            foreach ($f in $flags) {
-              Write-Host "Probando flags: $f"
-              $p = Start-Process -FilePath $exe.FullName -ArgumentList $f -PassThru
-              if (-not $p.WaitForExit(180000)) {
-                Write-Host "  colgado (abrió wizard?) -> kill"
-                try { $p.Kill() } catch {}
-                Get-Process -Name msiexec,setup -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-              } else { Write-Host "  exit: $($p.ExitCode)" }
-              if (Test-Bpac) { break }
+            $exe = Get-ChildItem desktop/vendor/bpac -Filter *.exe | Select-Object -First 1
+            if ($exe) {
+              Write-Host "Extrayendo CAB de $($exe.Name) con 7z..."
+              7z x $exe.FullName -oext -y | Select-Object -Last 2
+              Get-ChildItem ext -Recurse | Select-Object -ExpandProperty FullName | Write-Host
+              $setup2 = Get-ChildItem ext -Recurse -Filter setup2.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($setup2) {
+                foreach ($f in @('/s /sms','/s','/s /v"/qn"')) {
+                  Write-Host "setup2.exe $f"
+                  $p = Start-Process -FilePath $setup2.FullName -ArgumentList $f -PassThru
+                  if (-not $p.WaitForExit(240000)) { try { $p.Kill() } catch {} ; Write-Host "  (timeout)" }
+                  else { Write-Host "  exit: $($p.ExitCode)" }
+                  if (Test-Bpac) { break }
+                }
+              }
             }
           }
 
-          if (-not (Test-Bpac)) { throw "b-PAC no quedó registrado con ningún método silencioso" }
+          if (-not (Test-Bpac)) {
+            throw "b-PAC no quedo registrado. Solucion recomendada: commitear el MSI del b-PAC Client Component (64-bit) en desktop/vendor/bpac/"
+          }
           Write-Host "✓ COM bpac.Document disponible"
 
       - name: Generar .lbx de muestra
