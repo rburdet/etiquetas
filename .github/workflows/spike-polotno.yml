@@ -45,7 +45,6 @@ jobs:
           if-no-files-found: error
 
       - name: Subir a R2 (verify/)
-        if: ${{ env.R2_URL != '' }}
         env:
           RAW_KEY: ${{ secrets.R2_ACCESS_KEY_ID }}
           RAW_SECRET: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -55,6 +54,8 @@ jobs:
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
         run: |
+          echo "R2_URL='${R2_URL}'"
+          if [ -z "$R2_URL" ]; then echo "::error::R2_URL vacío: revisar R2_PUBLIC_URL en vars/secrets"; exit 1; fi
           clean() { printf '%s' "$1" | tr -d '[:space:]'; }
           export AWS_ACCESS_KEY_ID="$(clean "$RAW_KEY")"
           export AWS_SECRET_ACCESS_KEY="$(clean "$RAW_SECRET")"
