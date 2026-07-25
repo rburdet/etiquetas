@@ -22,24 +22,28 @@ function qrDataUri(texto) {
 }
 
 // diseño de etiqueta 62x70mm con casilleros variables (como saldría del Studio)
+// Nota: cada elemento y página llevan `id` — el store de Polotno los requiere
+// para armar la escena (sin ids, loadJSON no crea las páginas).
 function buildScene() {
   const W = mmToPx(62), H = mmToPx(70);
+  let n = 0;
   const texto = (t, y, size, bold) => ({
-    type: 'text', x: 0, y, width: W, height: size * 1.3,
+    id: 'el-' + (++n),
+    type: 'text', x: 0, y, width: W, height: Math.round(size * 1.4),
     text: t, fontSize: size, fontFamily: 'Roboto',
     fontWeight: bold ? 'bold' : 'normal', align: 'center', fill: 'black',
   });
   const qrSize = mmToPx(38);
   return {
-    width: W, height: H, fonts: [],
+    width: W, height: H, fonts: [], unit: 'px', dpi: DPI,
     pages: [{
-      id: 'page1', width: W, height: H, background: 'white',
+      id: 'page1', width: W, height: H, background: 'white', bleed: 0,
       children: [
         texto('{{modelo}}', mmToPx(4), mmToPx(5), true),
         texto('TALLE "{{talle}}"', mmToPx(11), mmToPx(4.5), true),
         texto('{{color}}', mmToPx(17), mmToPx(4.5), true),
         texto('ART {{art}}', mmToPx(23), mmToPx(4), false),
-        { type: 'image', name: 'qr', x: (W - qrSize) / 2, y: mmToPx(29), width: qrSize, height: qrSize, src: 'QR_PLACEHOLDER' },
+        { id: 'el-qr', type: 'image', name: 'qr', x: Math.round((W - qrSize) / 2), y: mmToPx(29), width: qrSize, height: qrSize, src: 'QR_PLACEHOLDER' },
       ],
     }],
   };
@@ -73,7 +77,7 @@ async function main() {
   };
   const scene = fillScene(buildScene(), unit);
 
-  const b64 = await instance.jsonToImageBase64(scene, { mimeType: 'image/png' });
+  const b64 = await instance.jsonToImageBase64(scene, { pageId: 'page1', mimeType: 'image/png' });
   const out = path.join(outDir, 'polotno-muestra.png');
   fs.writeFileSync(out, Buffer.from(b64, 'base64'));
   console.log('render OK ->', out, fs.statSync(out).size, 'bytes');
