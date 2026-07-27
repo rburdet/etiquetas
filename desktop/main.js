@@ -481,7 +481,8 @@ async function printBatchTspl(units, settings, onProgress, shouldStop) {
             anchoMm: settings.tsplAnchoMm, altoMm: settings.tsplAltoMm, gapMm: settings.tsplGapMm,
           }));
         }
-        await printRaw.sendRaw(settings.printerName, cache.get(key));
+        // impresora de red (IP:9100) si está configurada; si no, la del sistema
+        await printRaw.sendRaw(settings.tsplHost || settings.printerName, cache.get(key));
         ok++;
       } catch (e) {
         err = String(e && e.message ? e.message : e);

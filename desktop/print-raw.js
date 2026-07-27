@@ -4,8 +4,23 @@
 
 const { execFile } = require('child_process');
 const fs = require('fs');
+const net = require('net');
 const os = require('os');
 const path = require('path');
+
+// Impresora de red (puerto 9100 / JetDirect): bytes directo por TCP.
+// destino: "192.168.1.50" o "192.168.1.50:9100".
+function sendTcp(destino, buf) {
+  return new Promise((resolve, reject) => {
+    const [host, portStr] = String(destino).replace(/^tcp:\/\//, '').split(':');
+    const port = Number(portStr) || 9100;
+    const sock = net.createConnection({ host, port, timeout: 10000 });
+    sock.on('connect', () => sock.end(buf));
+    sock.on('close', () => resolve('OK'));
+    sock.on('timeout', () => { sock.destroy(); reject(new Error(`impresora de red ${host}:${port} no responde`)); });
+    sock.on('error', (e) => reject(new Error(`impresora de red ${host}:${port}: ${e.message}`)));
+  });
+}
 
 function tmpFile(buf) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'etq-raw-'));
@@ -86,8 +101,12 @@ function sendWindows(printerName, buf) {
 }
 
 async function sendRaw(printerName, buf) {
+  // destino de red: IP o "tcp://ip[:puerto]" -> TCP 9100 directo
+  if (/^(tcp:\/\/)?\d+\.\d+\.\d+\.\d+(:\d+)?$/.test(String(printerName || '').trim())) {
+    return sendTcp(printerName.trim(), buf);
+  }
   if (process.platform === 'win32') return sendWindows(printerName, buf);
   return sendUnix(printerName, buf);
 }
 
-module.exports = { sendRaw };
+module.exports = { sendRaw, sendTcp };

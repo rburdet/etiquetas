@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = {
   tsplAnchoMm: 100, // tamaño de la etiqueta troquelada en la térmica genérica
   tsplAltoMm: 150,
   tsplGapMm: 3,
+  tsplHost: '', // impresora de red (IP[:puerto], TCP 9100); si está, pisa printerName
   printerName: '', // vacío = predeterminada
   usarBpac: true, // si hay b-PAC, usarlo; si no, fallback
   templatePath: '', // ruta al .lbx

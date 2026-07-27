@@ -113,6 +113,7 @@ function cablearEventos() {
   bind('setTsplAncho', 'tsplAnchoMm', 'num');
   bind('setTsplAlto', 'tsplAltoMm', 'num');
   bind('setTsplGap', 'tsplGapMm', 'num');
+  bind('setTsplHost', 'tsplHost', 'txt');
   $('selTipoImpresora').addEventListener('change', async () => {
     settings.tipoImpresora = $('selTipoImpresora').value;
     await window.api.saveSettings(settings);
@@ -179,6 +180,7 @@ function volcarSettingsAInputs() {
   $('setTsplAncho').value = settings.tsplAnchoMm;
   $('setTsplAlto').value = settings.tsplAltoMm;
   $('setTsplGap').value = settings.tsplGapMm;
+  $('setTsplHost').value = settings.tsplHost || '';
   actualizarEstadoApi();
   mostrarTipoImpresora();
   mostrarDiseno();
