@@ -1,16 +1,21 @@
-// print-file.js — imprime un archivo PNG como etiqueta en una térmica TSPL,
-// sin Electron ni dependencias (decoder PNG propio, formatos comunes).
+// print-file.js — imprime un archivo (PNG o PDF) como etiqueta en una térmica
+// TSPL, sin Electron. Pensado para etiquetas de envío (Mercado Libre, correo).
 //
 // Uso (desde desktop/):
+//   node test/print-file.js etiqueta_envio.pdf XP410B      # todas las páginas
 //   node test/print-file.js etiqueta.png XP410B
 //   node test/print-file.js diseño.png 192.168.1.50        # térmica de red
-//   ANCHO=100 ALTO=150 GAP=3 COPIAS=2 node test/print-file.js x.png XP410B
+//   ANCHO=100 ALTO=150 GAP=3 COPIAS=2 node test/print-file.js x.pdf XP410B
 //
-// Soporta PNG 8-bit (RGB/RGBA/gris/paleta, sin entrelazado) — lo que exporta
-// Canva/Figma/Polotno. La imagen se encaja centrada en la etiqueta.
+// PDF: se rasteriza con la mejor herramienta disponible:
+//   pdftoppm (brew install poppler) > gs (ghostscript) > sips (macOS, solo 1ª pág.)
+// PNG: 8-bit RGB/RGBA/gris/paleta sin entrelazado (Canva/Figma/Polotno).
 
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const zlib = require('zlib');
+const { execFileSync } = require('child_process');
 const { buildTsplJob } = require('../tspl.js');
 const { sendRaw } = require('../print-raw.js');
 
@@ -86,6 +91,32 @@ function fitInto(img, targetW, targetH) {
   return { width: w, height: h, bgra: out };
 }
 
+// ---- PDF -> PNGs (una por página) con la mejor herramienta disponible ----
+function tiene(cmd) {
+  try { execFileSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { stdio: 'pipe' }); return true; }
+  catch (_) { return false; }
+}
+
+function rasterizarPdf(archivo, dpi, targetWpx) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'etq-pdf-'));
+  const pre = path.join(dir, 'pag');
+  if (tiene('pdftoppm')) {
+    execFileSync('pdftoppm', ['-png', '-r', String(dpi), archivo, pre], { stdio: 'pipe' });
+  } else if (tiene('gs')) {
+    execFileSync('gs', ['-dBATCH', '-dNOPAUSE', '-sDEVICE=png16m', `-r${dpi}`, '-o', pre + '-%d.png', archivo], { stdio: 'pipe' });
+  } else if (process.platform === 'darwin') {
+    // sips viene con macOS pero solo rasteriza la PRIMERA página
+    console.warn('⚠ usando sips (solo 1ª página, calidad media). Para todas las páginas y códigos nítidos: brew install poppler');
+    execFileSync('sips', ['-s', 'format', 'png', '--resampleWidth', String(targetWpx), archivo, '--out', pre + '-1.png'], { stdio: 'pipe' });
+  } else {
+    throw new Error('para PDF instalá poppler (pdftoppm) o ghostscript');
+  }
+  const paginas = fs.readdirSync(dir).filter((f) => f.endsWith('.png')).sort()
+    .map((f) => path.join(dir, f));
+  if (!paginas.length) throw new Error('el PDF no produjo páginas');
+  return { paginas, cleanup: () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} } };
+}
+
 // ---- main ----
 const DPI = 203;
 const mmToPx = (mm) => Math.round((mm / 25.4) * DPI);
@@ -97,21 +128,37 @@ const COPIAS = Number(process.env.COPIAS || 1);
 const archivo = process.argv[2];
 const destino = process.argv[3] || '';
 if (!archivo) {
-  console.log('Uso: node test/print-file.js <archivo.png> [impresora | IP]');
+  console.log('Uso: node test/print-file.js <archivo.png|pdf> [impresora | IP]');
   process.exit(1);
 }
 
-const img = decodePng(fs.readFileSync(archivo));
-console.log(`PNG: ${img.width}x${img.height}px`);
-const labelW = mmToPx(ANCHO), labelH = mmToPx(ALTO);
-const encajada = fitInto(img, labelW, labelH);
-const xDots = Math.floor((labelW - encajada.width) / 2);
-const yDots = Math.floor((labelH - encajada.height) / 2);
-const job = buildTsplJob(encajada.bgra, encajada.width, encajada.height, {
-  anchoMm: ANCHO, altoMm: ALTO, gapMm: GAP, copies: COPIAS, xDots, yDots,
-});
-console.log(`Etiqueta ${ANCHO}x${ALTO}mm, imagen encajada a ${encajada.width}x${encajada.height}px, ${COPIAS} copia(s)`);
+async function main() {
+  const labelW = mmToPx(ANCHO), labelH = mmToPx(ALTO);
+  const esPdf = /\.pdf$/i.test(archivo);
+  let fuentes = [archivo];
+  let cleanup = () => {};
+  if (esPdf) {
+    const r = rasterizarPdf(archivo, DPI, labelW);
+    fuentes = r.paginas;
+    cleanup = r.cleanup;
+    console.log(`PDF: ${fuentes.length} página(s)`);
+  }
 
-sendRaw(destino, job)
-  .then((r) => console.log('✓ enviado:', r || 'OK'))
-  .catch((e) => { console.error('✗ error:', e.message); process.exit(1); });
+  try {
+    for (let p = 0; p < fuentes.length; p++) {
+      const img = decodePng(fs.readFileSync(fuentes[p]));
+      const encajada = fitInto(img, labelW, labelH);
+      const xDots = Math.floor((labelW - encajada.width) / 2);
+      const yDots = Math.floor((labelH - encajada.height) / 2);
+      const job = buildTsplJob(encajada.bgra, encajada.width, encajada.height, {
+        anchoMm: ANCHO, altoMm: ALTO, gapMm: GAP, copies: COPIAS, xDots, yDots,
+      });
+      await sendRaw(destino, job);
+      console.log(`✓ página ${p + 1}/${fuentes.length} enviada (${encajada.width}x${encajada.height}px, ${COPIAS} copia/s)`);
+    }
+  } finally {
+    cleanup();
+  }
+}
+
+main().catch((e) => { console.error('✗ error:', e.message); process.exit(1); });
