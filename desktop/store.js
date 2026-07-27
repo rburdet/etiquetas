@@ -33,6 +33,10 @@ const DEFAULT_SETTINGS = {
   mostrarMarca: false,
   marca: 'AIKON SPORT',
   // impresión
+  tipoImpresora: 'bpac', // 'bpac' = Brother QL-800 | 'tspl' = térmica genérica (XPrinter, TSC…)
+  tsplAnchoMm: 100, // tamaño de la etiqueta troquelada en la térmica genérica
+  tsplAltoMm: 150,
+  tsplGapMm: 3,
   printerName: '', // vacío = predeterminada
   usarBpac: true, // si hay b-PAC, usarlo; si no, fallback
   templatePath: '', // ruta al .lbx

@@ -13,6 +13,8 @@ const bpac = require('./bpac');
 const fallback = require('./print-fallback');
 const labelRender = require('./label-render');
 const lbxGen = require('./lbx-gen');
+const tspl = require('./tspl');
+const printRaw = require('./print-raw');
 
 let Sentry = null;
 try { Sentry = require('@sentry/electron/main'); } catch (_) { Sentry = null; }
@@ -452,12 +454,55 @@ async function generarLbxDelLote(units, settings) {
   return { tempDir, unitsConArchivo };
 }
 
+// Impresión en térmicas genéricas (TSPL): render por etiqueta única al tamaño
+// del rollo troquelado, un trabajo raw por unidad -> ok/fail por etiqueta.
+async function printBatchTspl(units, settings, onProgress, shouldStop) {
+  const dpi = 203;
+  const dims = { ...settings, anchoMm: settings.tsplAnchoMm, altoMm: settings.tsplAltoMm };
+  const win = labelRender.createRenderWindow(dims, dpi);
+  let ok = 0, fail = 0;
+  const errores = [];
+  try {
+    const cache = new Map(); // url|talle -> job buffer
+    for (let i = 0; i < units.length; i++) {
+      if (shouldStop && shouldStop()) break;
+      const u = units[i];
+      let err = null;
+      try {
+        const key = u.url + '|' + (u.talle || '');
+        if (!cache.has(key)) {
+          let bmp;
+          if (settings.disenoEtiqueta === 'imagen' && settings.imagenEtiqueta) {
+            bmp = labelRender.loadStaticImage(settings.imagenEtiqueta, dims);
+          } else {
+            bmp = await labelRender.renderUnitToBitmap(win, u, dims, dpi);
+          }
+          cache.set(key, tspl.buildTsplJob(bmp.bgra, bmp.width, bmp.height, {
+            anchoMm: settings.tsplAnchoMm, altoMm: settings.tsplAltoMm, gapMm: settings.tsplGapMm,
+          }));
+        }
+        await printRaw.sendRaw(settings.printerName, cache.get(key));
+        ok++;
+      } catch (e) {
+        err = String(e && e.message ? e.message : e);
+        fail++;
+        errores.push({ modelo: u.modelo, talle: u.talle, error: err });
+      }
+      onProgress && onProgress({ done: i + 1, total: units.length, ok, fail, lastError: err });
+    }
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
+  }
+  return { ok, fail, errores };
+}
+
 ipcMain.handle('print:start', async (_e, { units, settings }) => {
   stopPrint = false;
   await bpac.probe();
   const template = settings.templatePath; // escape: plantilla propia de P-touch
-  const usarBpac = settings.usarBpac && bpac.isAvailable();
-  const modo = usarBpac ? 'bpac' : 'fallback';
+  const esTspl = settings.tipoImpresora === 'tspl';
+  const usarBpac = !esTspl && settings.usarBpac && bpac.isAvailable();
+  const modo = esTspl ? 'tspl' : usarBpac ? 'bpac' : 'fallback';
   const fuente = template ? 'plantilla-propia' : (settings.disenoEtiqueta === 'imagen' ? 'imagen' : 'generada');
   log.info('print:start', {
     modo, fuente, etiquetas: units.length, impresora: settings.printerName || '(predeterminada)',
@@ -470,7 +515,10 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
   let tempDir = null;
   try {
     let resumen;
-    if (usarBpac && template) {
+    if (esTspl) {
+      // térmica genérica (XPrinter/TSC…): trabajos raw TSPL, uno por etiqueta
+      resumen = await printBatchTspl(units, settings, onProgress, shouldStop);
+    } else if (usarBpac && template) {
       // flujo clásico: plantilla propia con campos nombrados
       resumen = await bpac.printBatch(
         template, units,

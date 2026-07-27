@@ -9,17 +9,17 @@
 const { BrowserWindow, nativeImage } = require('electron');
 const { buildLabelHTML } = require('./qrgen');
 
-const DPI = 300;
-const mmToPx = (mm) => Math.round((mm / 25.4) * DPI);
+const DPI = 300; // QL-800; las térmicas TSPL suelen ser 203
+const mmToPx = (mm, dpi = DPI) => Math.round((mm / 25.4) * dpi);
 
 // Renderiza una unidad {url, modelo, sku, color, talle, precio} al layout
 // automático. Devuelve { bgra, width, height }.
 // Reusa una única ventana oculta para todo el lote (la crea el caller).
-async function renderUnitToBitmap(win, unit, settings) {
-  const wPx = mmToPx(settings.anchoMm);
-  const hPx = mmToPx(settings.altoMm);
-  // el HTML está en mm; el zoom lo lleva a 300dpi (CSS asume 96dpi)
-  const zoom = DPI / 96;
+async function renderUnitToBitmap(win, unit, settings, dpi = DPI) {
+  const wPx = mmToPx(settings.anchoMm, dpi);
+  const hPx = mmToPx(settings.altoMm, dpi);
+  // el HTML está en mm; el zoom lo lleva al dpi de impresión (CSS asume 96dpi)
+  const zoom = dpi / 96;
 
   const html = buildLabelHTML(unit, settings);
   await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
@@ -32,11 +32,11 @@ async function renderUnitToBitmap(win, unit, settings) {
   return { bgra: img.toBitmap(), width: size.width, height: size.height };
 }
 
-function createRenderWindow(settings) {
+function createRenderWindow(settings, dpi = DPI) {
   return new BrowserWindow({
     show: false,
-    width: mmToPx(settings.anchoMm),
-    height: mmToPx(settings.altoMm),
+    width: mmToPx(settings.anchoMm, dpi),
+    height: mmToPx(settings.altoMm, dpi),
     useContentSize: true,
     frame: false,
     webPreferences: { offscreen: true },

@@ -104,12 +104,20 @@ function cablearEventos() {
     const el = $(id);
     if (!el) return;
     el.addEventListener('change', async () => {
-      settings[key] = tipo === 'bool' ? el.checked : el.value;
+      settings[key] = tipo === 'bool' ? el.checked : tipo === 'num' ? Number(el.value) : el.value;
       await window.api.saveSettings(settings);
     });
   };
   bind('setUsarBpac', 'usarBpac', 'bool');
   bind('setLogo', 'mostrarLogo', 'bool');
+  bind('setTsplAncho', 'tsplAnchoMm', 'num');
+  bind('setTsplAlto', 'tsplAltoMm', 'num');
+  bind('setTsplGap', 'tsplGapMm', 'num');
+  $('selTipoImpresora').addEventListener('change', async () => {
+    settings.tipoImpresora = $('selTipoImpresora').value;
+    await window.api.saveSettings(settings);
+    mostrarTipoImpresora();
+  });
   bind('setApiStoreId', 'apiStoreId', 'txt');
   bind('setApiToken', 'apiToken', 'txt');
   $('setApiStoreId').addEventListener('change', actualizarEstadoApi);
@@ -167,8 +175,20 @@ function volcarSettingsAInputs() {
   $('setLogo').checked = settings.mostrarLogo !== false;
   $('setApiStoreId').value = settings.apiStoreId || '';
   $('setApiToken').value = settings.apiToken || '';
+  $('selTipoImpresora').value = settings.tipoImpresora || 'bpac';
+  $('setTsplAncho').value = settings.tsplAnchoMm;
+  $('setTsplAlto').value = settings.tsplAltoMm;
+  $('setTsplGap').value = settings.tsplGapMm;
   actualizarEstadoApi();
+  mostrarTipoImpresora();
   mostrarDiseno();
+}
+
+function mostrarTipoImpresora() {
+  const esTspl = (settings.tipoImpresora || 'bpac') === 'tspl';
+  $('tsplOpciones').classList.toggle('oculto', !esTspl);
+  $('bpacEstado').classList.toggle('oculto', esTspl);
+  if (esTspl) $('btnInstalarBpac').classList.add('oculto');
 }
 
 function apiConfigurada() {
