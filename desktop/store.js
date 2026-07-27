@@ -44,8 +44,9 @@ const DEFAULT_SETTINGS = {
   corteAuto: true, // b-PAC: cortar cada etiqueta (false = tira continua/chain print)
   // diseño de etiqueta: 'auto' = layout generado por la app (default, sin P-touch);
   // 'imagen' = imagen completa elegida por el usuario (p.ej. PNG de Canva)
-  disenoEtiqueta: 'auto',
+  disenoEtiqueta: 'auto', // 'auto' | 'imagen' | 'polotno'
   imagenEtiqueta: '', // ruta de la imagen cuando disenoEtiqueta = 'imagen'
+  polotnoScenePath: '', // ruta del .json de Polotno Studio cuando = 'polotno'
   mostrarLogo: true, // logo de la marca arriba de la etiqueta (layout automático)
   fields: { qr: 'qr', modelo: 'modelo', art: 'art', talle: 'talle', color: 'color' },
   // telemetría (Sentry)

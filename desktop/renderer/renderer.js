@@ -129,9 +129,19 @@ function cablearEventos() {
   });
   $('selDiseno').addEventListener('change', async () => {
     const v = $('selDiseno').value;
-    settings.disenoEtiqueta = v === 'imagen' ? 'imagen' : 'auto';
+    settings.disenoEtiqueta = (v === 'imagen' || v === 'polotno') ? v : 'auto';
     if (v !== 'plantilla') settings.templatePath = '';
     if (v !== 'imagen') settings.imagenEtiqueta = '';
+    if (v !== 'polotno') settings.polotnoScenePath = '';
+    await window.api.saveSettings(settings);
+    mostrarDiseno();
+  });
+  $('btnPolotnoJson').addEventListener('click', async () => {
+    const r = await window.api.pickScene();
+    if (!r) return;
+    if (r.error) { $('templatePathLabel').textContent = 'No se pudo leer el diseño: ' + r.error; return; }
+    settings.polotnoScenePath = r.ruta;
+    settings.disenoEtiqueta = 'polotno';
     await window.api.saveSettings(settings);
     mostrarDiseno();
   });
@@ -205,16 +215,25 @@ function actualizarEstadoApi() {
 
 function mostrarDiseno() {
   const el = $('templatePathLabel');
-  const modo = settings.templatePath ? 'plantilla' : (settings.disenoEtiqueta === 'imagen' ? 'imagen' : 'auto');
+  const modo = settings.templatePath ? 'plantilla'
+    : settings.disenoEtiqueta === 'imagen' ? 'imagen'
+    : settings.disenoEtiqueta === 'polotno' ? 'polotno'
+    : 'auto';
   $('selDiseno').value = modo;
   $('btnImagenEtiqueta').classList.toggle('oculto', modo !== 'imagen');
   $('btnTemplate').classList.toggle('oculto', modo !== 'plantilla');
+  $('btnPolotnoJson').classList.toggle('oculto', modo !== 'polotno');
   if (modo === 'plantilla') {
     el.textContent = settings.templatePath.split(/[\\/]/).pop();
     el.title = settings.templatePath;
   } else if (modo === 'imagen') {
     el.textContent = settings.imagenEtiqueta ? settings.imagenEtiqueta.split(/[\\/]/).pop() : '(elegí una imagen)';
     el.title = settings.imagenEtiqueta || '';
+  } else if (modo === 'polotno') {
+    el.textContent = settings.polotnoScenePath
+      ? settings.polotnoScenePath.split(/[\\/]/).pop()
+      : 'Diseñá en studio.polotno.com con {{modelo}}, {{talle}}, {{color}}, {{art}} y una imagen llamada "qr"; descargá el .json y elegilo acá.';
+    el.title = settings.polotnoScenePath || '';
   } else {
     el.textContent = 'La app arma la etiqueta con los datos de cada producto.';
     el.title = '';
@@ -492,15 +511,33 @@ function aplicarFiltro() {
 }
 
 // ---------- vista previa por producto (modal) ----------
-function abrirPreview(p) {
+async function abrirPreview(p) {
   const unit = { url: p.url, modelo: p.modelo, sku: p.sku, color: p.color, talle: tallesDe(p)[0] || 'S', precio: p.precio };
   const cont = $('modalPreview');
   cont.innerHTML = '';
+  $('modalTitulo').textContent = `${p.modelo || p.slug} · ${p.color || ''}`;
+  $('previewModal').classList.remove('oculto');
+
+  // diseño de Polotno: el render lo hace el proceso principal
+  if (settings.disenoEtiqueta === 'polotno' && settings.polotnoScenePath) {
+    $('modalHint').textContent = 'Generando vista previa…';
+    const dataUrl = await window.api.previewDesign(unit);
+    if (dataUrl) {
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.style.maxWidth = '340px';
+      img.style.border = '1px solid #ddd';
+      cont.appendChild(img);
+      $('modalHint').textContent = 'Diseño de Polotno con los datos del producto.';
+    } else {
+      $('modalHint').textContent = 'No se pudo generar la vista previa (revisá el diseño elegido).';
+    }
+    return;
+  }
+
   let err = false;
   try { cont.appendChild(buildLabelEl(unit, settings)); } catch (e) { err = true; }
-  $('modalTitulo').textContent = `${p.modelo || p.slug} · ${p.color || ''}`;
   $('modalHint').textContent = `${settings.anchoMm}×${settings.altoMm} mm · QR ${settings.qrMm} mm` + (err ? ' · error al generar QR' : '');
-  $('previewModal').classList.remove('oculto');
 }
 function cerrarPreview() { $('previewModal').classList.add('oculto'); }
 

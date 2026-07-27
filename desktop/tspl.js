@@ -36,7 +36,7 @@ function buildTsplJob(bgra, width, height, opts) {
     'DENSITY 8\r\n' +
     'CLS\r\n' +
     // BITMAP x,y,anchoEnBytes,alto,modo(0=overwrite),datos
-    `BITMAP 0,0,${bytesPorFila},${height},0,`;
+    `BITMAP ${opts.xDots || 0},${opts.yDots || 0},${bytesPorFila},${height},0,`;
   const footer = `\r\nPRINT ${copies},1\r\n`;
   return Buffer.concat([Buffer.from(header, 'ascii'), data, Buffer.from(footer, 'ascii')]);
 }

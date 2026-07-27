@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('api', {
   getHistory: () => ipcRenderer.invoke('history:get'),
   pickTemplate: () => ipcRenderer.invoke('dialog:pick-template'),
   pickImage: () => ipcRenderer.invoke('dialog:pick-image'),
+  pickScene: () => ipcRenderer.invoke('dialog:pick-scene'),
+  previewDesign: (unit) => ipcRenderer.invoke('design:preview', unit),
   bpacInstallerAvailable: () => ipcRenderer.invoke('bpac:installer-available'),
   installBpac: () => ipcRenderer.invoke('bpac:install'),
 

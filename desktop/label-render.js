@@ -43,6 +43,43 @@ function createRenderWindow(settings, dpi = DPI) {
   });
 }
 
+// --- render de diseños de Polotno (cliente MIT vendorizado) -----------------
+const path = require('path');
+
+// ventana oculta con el cliente de render de polotno-node 2.15.19 (MIT, local)
+async function createPolotnoWindow() {
+  const win = new BrowserWindow({
+    show: false,
+    width: 800,
+    height: 800,
+    frame: false,
+    webPreferences: { offscreen: true },
+  });
+  await win.loadFile(path.join(__dirname, 'polotno-client', 'index.html'), {
+    query: { key: 'etiquetas-aikon-local' },
+  });
+  return win;
+}
+
+// Renderiza una escena (JSON ya con los casilleros sustituidos) al tamaño
+// de la etiqueta en px de impresión. Devuelve { bgra, width, height }.
+async function renderSceneToBitmap(win, scene, targetWidthPx) {
+  const page = (scene.pages || [])[0] || {};
+  const sceneW = Number(page.width) || Number(scene.width) || 1;
+  const pixelRatio = targetWidthPx / sceneW;
+  const dataUrl = await win.webContents.executeJavaScript(`
+    (async () => {
+      store.loadJSON(${JSON.stringify(scene)});
+      if (store.setElementsPixelRatio) store.setElementsPixelRatio(${pixelRatio});
+      await store.waitLoading();
+      return await store.toDataURL({ pageId: ${JSON.stringify(page.id || '')} || undefined, pixelRatio: ${pixelRatio}, mimeType: 'image/png' });
+    })()
+  `, true);
+  const img = nativeImage.createFromDataURL(dataUrl);
+  const size = img.getSize();
+  return { bgra: img.toBitmap(), width: size.width, height: size.height };
+}
+
 // Imagen estática del usuario (etiqueta completa, p.ej. PNG de Canva),
 // escalada al tamaño del papel a 300 dpi.
 function loadStaticImage(ruta, settings) {
@@ -55,4 +92,7 @@ function loadStaticImage(ruta, settings) {
   return { bgra: escalada.toBitmap(), width: size.width, height: size.height };
 }
 
-module.exports = { renderUnitToBitmap, createRenderWindow, loadStaticImage, mmToPx, DPI };
+module.exports = {
+  renderUnitToBitmap, createRenderWindow, loadStaticImage,
+  createPolotnoWindow, renderSceneToBitmap, mmToPx, DPI,
+};

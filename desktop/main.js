@@ -15,6 +15,7 @@ const labelRender = require('./label-render');
 const lbxGen = require('./lbx-gen');
 const tspl = require('./tspl');
 const printRaw = require('./print-raw');
+const polotnoScene = require('./polotno-scene');
 
 let Sentry = null;
 try { Sentry = require('@sentry/electron/main'); } catch (_) { Sentry = null; }
@@ -301,6 +302,51 @@ ipcMain.handle('dialog:pick-image', async () => {
   return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
 });
 
+// diálogo para elegir el diseño de Polotno (.json exportado del Studio)
+ipcMain.handle('dialog:pick-scene', async () => {
+  const r = await dialog.showOpenDialog(mainWindow, {
+    title: 'Elegir diseño de etiqueta (.json de Polotno Studio)',
+    filters: [{ name: 'Diseño Polotno', extensions: ['json'] }, { name: 'Todos', extensions: ['*'] }],
+    properties: ['openFile'],
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const ruta = r.filePaths[0];
+  try {
+    const escena = JSON.parse(fs.readFileSync(ruta, 'utf8'));
+    const info = polotnoScene.sceneInfo(escena);
+    if (!info.width || !info.height) throw new Error('el archivo no parece un diseño de Polotno');
+    return { ruta, ancho: info.width, alto: info.height };
+  } catch (e) {
+    return { error: String(e && e.message ? e.message : e) };
+  }
+});
+
+// vista previa de una etiqueta con el diseño de Polotno (para el modal)
+ipcMain.handle('design:preview', async (_e, unit) => {
+  const settings = store.loadSettings();
+  if (settings.disenoEtiqueta !== 'polotno' || !settings.polotnoScenePath) return null;
+  let win = null;
+  try {
+    const escena = JSON.parse(fs.readFileSync(settings.polotnoScenePath, 'utf8'));
+    win = await labelRender.createPolotnoWindow();
+    const llena = polotnoScene.fillScene(escena, unit);
+    const info = polotnoScene.sceneInfo(escena);
+    const dataUrl = await win.webContents.executeJavaScript(`
+      (async () => {
+        store.loadJSON(${JSON.stringify(llena)});
+        await store.waitLoading();
+        return await store.toDataURL({ pageId: ${JSON.stringify(info.pageId || '')} || undefined, pixelRatio: ${400 / (info.width || 400)}, mimeType: 'image/png' });
+      })()
+    `, true);
+    return dataUrl;
+  } catch (e) {
+    log.error('design:preview falló', String(e && e.message ? e.message : e));
+    return null;
+  } finally {
+    if (win && !win.isDestroyed()) win.destroy();
+  }
+});
+
 // versión + updates manuales
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('update:check', async () => {
@@ -433,17 +479,32 @@ async function generarLbxDelLote(units, settings) {
     return { tempDir, unitsConArchivo };
   }
 
-  // layout automático: render por etiqueta única
-  const win = labelRender.createRenderWindow(settings);
+  const esPolotno = settings.disenoEtiqueta === 'polotno' && settings.polotnoScenePath;
+  const escena = esPolotno
+    ? JSON.parse(fs.readFileSync(settings.polotnoScenePath, 'utf8'))
+    : null;
+
+  // render por etiqueta única (layout automático o diseño de Polotno)
+  const win = esPolotno
+    ? await labelRender.createPolotnoWindow()
+    : labelRender.createRenderWindow(settings);
   try {
     const archivos = new Map(); // url|talle -> ruta
     let i = 0;
     for (const u of unitsConArchivo) {
       const key = u.url + '|' + (u.talle || '');
       if (!archivos.has(key)) {
-        const { bgra, width, height } = await labelRender.renderUnitToBitmap(win, u, settings);
+        let bmp, dims = settings;
+        if (esPolotno) {
+          const llena = polotnoScene.fillScene(escena, u);
+          bmp = await labelRender.renderSceneToBitmap(win, llena, labelRender.mmToPx(settings.anchoMm));
+          // el largo lo define la proporción del diseño, no el alto configurado
+          dims = { ...settings, altoMm: settings.anchoMm * (bmp.height / bmp.width) };
+        } else {
+          bmp = await labelRender.renderUnitToBitmap(win, u, settings);
+        }
         const archivo = path.join(tempDir, 'etq-' + i++ + '.lbx');
-        fs.writeFileSync(archivo, lbxGen.buildImageLbx(bgra, width, height, settings));
+        fs.writeFileSync(archivo, lbxGen.buildImageLbx(bmp.bgra, bmp.width, bmp.height, dims));
         archivos.set(key, archivo);
       }
       u.templateFile = archivos.get(key);
@@ -459,7 +520,11 @@ async function generarLbxDelLote(units, settings) {
 async function printBatchTspl(units, settings, onProgress, shouldStop) {
   const dpi = 203;
   const dims = { ...settings, anchoMm: settings.tsplAnchoMm, altoMm: settings.tsplAltoMm };
-  const win = labelRender.createRenderWindow(dims, dpi);
+  const esPolotno = settings.disenoEtiqueta === 'polotno' && settings.polotnoScenePath;
+  const escena = esPolotno ? JSON.parse(fs.readFileSync(settings.polotnoScenePath, 'utf8')) : null;
+  const win = esPolotno ? await labelRender.createPolotnoWindow() : labelRender.createRenderWindow(dims, dpi);
+  const labelWpx = labelRender.mmToPx(settings.tsplAnchoMm, dpi);
+  const labelHpx = labelRender.mmToPx(settings.tsplAltoMm, dpi);
   let ok = 0, fail = 0;
   const errores = [];
   try {
@@ -471,14 +536,22 @@ async function printBatchTspl(units, settings, onProgress, shouldStop) {
       try {
         const key = u.url + '|' + (u.talle || '');
         if (!cache.has(key)) {
-          let bmp;
-          if (settings.disenoEtiqueta === 'imagen' && settings.imagenEtiqueta) {
+          let bmp, xDots = 0, yDots = 0;
+          if (esPolotno) {
+            // encajar el diseño dentro de la etiqueta troquelada, centrado
+            const info = polotnoScene.sceneInfo(escena);
+            const targetW = Math.min(labelWpx, Math.round(labelHpx * (info.width / info.height)) || labelWpx);
+            bmp = await labelRender.renderSceneToBitmap(win, polotnoScene.fillScene(escena, u), targetW);
+            xDots = Math.max(0, Math.floor((labelWpx - bmp.width) / 2));
+            yDots = Math.max(0, Math.floor((labelHpx - bmp.height) / 2));
+          } else if (settings.disenoEtiqueta === 'imagen' && settings.imagenEtiqueta) {
             bmp = labelRender.loadStaticImage(settings.imagenEtiqueta, dims);
           } else {
             bmp = await labelRender.renderUnitToBitmap(win, u, dims, dpi);
           }
           cache.set(key, tspl.buildTsplJob(bmp.bgra, bmp.width, bmp.height, {
             anchoMm: settings.tsplAnchoMm, altoMm: settings.tsplAltoMm, gapMm: settings.tsplGapMm,
+            xDots, yDots,
           }));
         }
         // impresora de red (IP:9100) si está configurada; si no, la del sistema
