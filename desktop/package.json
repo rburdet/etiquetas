@@ -24,6 +24,7 @@
       "**/*",
       "!*.md",
       "!templates/**",
+      "!disenos/*-src/**",
       "!vendor/**"
     ],
     "extraResources": [

@@ -61,6 +61,7 @@ print-fallback.js  impresión silenciosa vía webContents.print
 qrgen.js           HTML+QR de la etiqueta para el fallback
 qrcode.js          librería QR (MIT)
 renderer/          UI (index.html, renderer.js, styles.css, qrcode.js)
+disenos/           diseños de etiqueta incorporados (Polotno) + fuentes para regenerarlos
 templates/         cómo crear la plantilla .lbx
 ```
 

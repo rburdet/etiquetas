@@ -30,6 +30,7 @@ init();
 
 async function init() {
   settings = await window.api.loadSettings();
+  try { await cargarDisenosIncorporados(); } catch (e) { console.warn('diseños incorporados', e); }
   volcarSettingsAInputs();
   cablearEventos();
   cablearIPC();
@@ -129,7 +130,7 @@ function cablearEventos() {
   });
   $('selDiseno').addEventListener('change', async () => {
     const v = $('selDiseno').value;
-    settings.disenoEtiqueta = (v === 'imagen' || v === 'polotno') ? v : 'auto';
+    settings.disenoEtiqueta = (v === 'imagen' || v === 'polotno' || esIncorporado(v)) ? v : 'auto';
     if (v !== 'plantilla') settings.templatePath = '';
     if (v !== 'imagen') settings.imagenEtiqueta = '';
     if (v !== 'polotno') settings.polotnoScenePath = '';
@@ -213,13 +214,32 @@ function actualizarEstadoApi() {
     : 'Sin conexión configurada: el catálogo se actualiza leyendo la página de la tienda (más lento) o importando un CSV.';
 }
 
+// ¿el valor es un diseño incorporado en la app ('bundled:<id>')?
+const esIncorporado = (v) => String(v || '').startsWith('bundled:');
+// ¿el diseño activo es una escena de Polotno (incorporada o propia)? → la renderiza el main
+const usaEscena = (s) => esIncorporado(s.disenoEtiqueta) || (s.disenoEtiqueta === 'polotno' && !!s.polotnoScenePath);
+
+// agrega al desplegable los diseños que vienen dentro de la app, después de "Automático"
+async function cargarDisenosIncorporados() {
+  const sel = $('selDiseno');
+  const lista = await window.api.listDesigns();
+  for (const d of lista) {
+    const op = document.createElement('option');
+    op.value = d.valor;
+    op.textContent = d.nombre;
+    sel.insertBefore(op, sel.options[1] || null);
+  }
+}
+
 function mostrarDiseno() {
   const el = $('templatePathLabel');
   const modo = settings.templatePath ? 'plantilla'
     : settings.disenoEtiqueta === 'imagen' ? 'imagen'
     : settings.disenoEtiqueta === 'polotno' ? 'polotno'
+    : esIncorporado(settings.disenoEtiqueta) ? settings.disenoEtiqueta
     : 'auto';
   $('selDiseno').value = modo;
+  if ($('selDiseno').value !== modo) $('selDiseno').value = 'auto'; // diseño incorporado que ya no existe
   $('btnImagenEtiqueta').classList.toggle('oculto', modo !== 'imagen');
   $('btnTemplate').classList.toggle('oculto', modo !== 'plantilla');
   $('btnPolotnoJson').classList.toggle('oculto', modo !== 'polotno');
@@ -234,6 +254,9 @@ function mostrarDiseno() {
       ? settings.polotnoScenePath.split(/[\\/]/).pop()
       : 'Diseñá en studio.polotno.com con {{modelo}}, {{talle}}, {{color}}, {{art}} y una imagen llamada "qr"; descargá el .json y elegilo acá.';
     el.title = settings.polotnoScenePath || '';
+  } else if (esIncorporado(modo)) {
+    el.textContent = 'Diseño incluido en la app; los datos de cada producto se completan solos.';
+    el.title = '';
   } else {
     el.textContent = 'La app arma la etiqueta con los datos de cada producto.';
     el.title = '';
@@ -518,8 +541,8 @@ async function abrirPreview(p) {
   $('modalTitulo').textContent = `${p.modelo || p.slug} · ${p.color || ''}`;
   $('previewModal').classList.remove('oculto');
 
-  // diseño de Polotno: el render lo hace el proceso principal
-  if (settings.disenoEtiqueta === 'polotno' && settings.polotnoScenePath) {
+  // escena de Polotno (incorporada o propia): el render lo hace el proceso principal
+  if (usaEscena(settings)) {
     $('modalHint').textContent = 'Generando vista previa…';
     const dataUrl = await window.api.previewDesign(unit);
     if (dataUrl) {
@@ -528,7 +551,7 @@ async function abrirPreview(p) {
       img.style.maxWidth = '340px';
       img.style.border = '1px solid #ddd';
       cont.appendChild(img);
-      $('modalHint').textContent = 'Diseño de Polotno con los datos del producto.';
+      $('modalHint').textContent = 'Diseño con los datos del producto.';
     } else {
       $('modalHint').textContent = 'No se pudo generar la vista previa (revisá el diseño elegido).';
     }

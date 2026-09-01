@@ -16,6 +16,7 @@ const lbxGen = require('./lbx-gen');
 const tspl = require('./tspl');
 const printRaw = require('./print-raw');
 const polotnoScene = require('./polotno-scene');
+const disenos = require('./disenos');
 
 let Sentry = null;
 try { Sentry = require('@sentry/electron/main'); } catch (_) { Sentry = null; }
@@ -321,13 +322,16 @@ ipcMain.handle('dialog:pick-scene', async () => {
   }
 });
 
-// vista previa de una etiqueta con el diseño de Polotno (para el modal)
+// diseños incorporados en la app (para el desplegable)
+ipcMain.handle('designs:list', () => disenos.listar());
+
+// vista previa de una etiqueta con una escena de Polotno (para el modal)
 ipcMain.handle('design:preview', async (_e, unit) => {
   const settings = store.loadSettings();
-  if (settings.disenoEtiqueta !== 'polotno' || !settings.polotnoScenePath) return null;
   let win = null;
   try {
-    const escena = JSON.parse(fs.readFileSync(settings.polotnoScenePath, 'utf8'));
+    const escena = disenos.cargarEscena(settings);
+    if (!escena) return null;
     win = await labelRender.createPolotnoWindow();
     const llena = polotnoScene.fillScene(escena, unit);
     const info = polotnoScene.sceneInfo(escena);
@@ -479,10 +483,8 @@ async function generarLbxDelLote(units, settings) {
     return { tempDir, unitsConArchivo };
   }
 
-  const esPolotno = settings.disenoEtiqueta === 'polotno' && settings.polotnoScenePath;
-  const escena = esPolotno
-    ? JSON.parse(fs.readFileSync(settings.polotnoScenePath, 'utf8'))
-    : null;
+  const escena = disenos.cargarEscena(settings); // diseño incorporado o .json propio
+  const esPolotno = !!escena;
 
   // render por etiqueta única (layout automático o diseño de Polotno)
   const win = esPolotno
@@ -520,8 +522,8 @@ async function generarLbxDelLote(units, settings) {
 async function printBatchTspl(units, settings, onProgress, shouldStop) {
   const dpi = 203;
   const dims = { ...settings, anchoMm: settings.tsplAnchoMm, altoMm: settings.tsplAltoMm };
-  const esPolotno = settings.disenoEtiqueta === 'polotno' && settings.polotnoScenePath;
-  const escena = esPolotno ? JSON.parse(fs.readFileSync(settings.polotnoScenePath, 'utf8')) : null;
+  const escena = disenos.cargarEscena(settings); // diseño incorporado o .json propio
+  const esPolotno = !!escena;
   const win = esPolotno ? await labelRender.createPolotnoWindow() : labelRender.createRenderWindow(dims, dpi);
   const labelWpx = labelRender.mmToPx(settings.tsplAnchoMm, dpi);
   const labelHpx = labelRender.mmToPx(settings.tsplAltoMm, dpi);
@@ -577,7 +579,10 @@ ipcMain.handle('print:start', async (_e, { units, settings }) => {
   const esTspl = settings.tipoImpresora === 'tspl';
   const usarBpac = !esTspl && settings.usarBpac && bpac.isAvailable();
   const modo = esTspl ? 'tspl' : usarBpac ? 'bpac' : 'fallback';
-  const fuente = template ? 'plantilla-propia' : (settings.disenoEtiqueta === 'imagen' ? 'imagen' : 'generada');
+  const fuente = template ? 'plantilla-propia'
+    : settings.disenoEtiqueta === 'imagen' ? 'imagen'
+    : disenos.rutaEscena(settings) ? settings.disenoEtiqueta // 'polotno' o 'bundled:<id>'
+    : 'generada';
   log.info('print:start', {
     modo, fuente, etiquetas: units.length, impresora: settings.printerName || '(predeterminada)',
     template: template || '(' + fuente + ')',
