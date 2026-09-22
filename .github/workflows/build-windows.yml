@@ -71,14 +71,19 @@ jobs:
       - name: Generar instalador NSIS
         run: npm run dist
 
+      # Copia de cortesía para bajar desde la corrida; el .exe de verdad va al
+      # Release y a R2, así que si falla (p.ej. cuota de almacenamiento de
+      # artefactos llena) no frena la publicación. Retención corta por lo mismo.
       - name: Subir instalador como artefacto
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Etiquetas-Aikon-Windows-v${{ env.APP_VERSION }}
           path: |
             desktop/dist/*.exe
             desktop/dist/*.blockmap
           if-no-files-found: error
+          retention-days: 7
 
       - name: Crear Release y subir el .exe
         uses: softprops/action-gh-release@v2
