@@ -157,6 +157,31 @@ async function fetchSitemapProducts(config = DEFAULT_CONFIG) {
 
 // --- paso 2: enriquecer una página ---------------------------------------
 
+// Versión del parser: al subirla se invalida el caché incremental y todos los
+// productos se re-scrapean con la lógica nueva en la próxima actualización.
+const PARSER_V = 2;
+
+// Variantes del template nuevo de Tiendanube (2026): objetos JSON embebidos
+// con orden de campos estable, + los nombres de las opciones en los <label>.
+// Incluye TODAS las variantes (también las sin stock, que el formato viejo
+// omitía — era la causa de que faltaran talles como XXL agotado).
+function parseVariantes(html) {
+  const labels = [...html.matchAll(/<label[^>]*for="variation_(\d+)"[^>]*>\s*([^<]+?)\s*<\/label>/g)]
+    .sort((a, b) => Number(a[1]) - Number(b[1]))
+    .map((m) => m[2].trim());
+  const vre = /"stock":(\d+|null),"sku":("[^"]*"|null),"available":(true|false),"is_visible":(?:true|false),"contact":(?:true|false),"option0":("[^"]*"|null),"option1":("[^"]*"|null),"option2":("[^"]*"|null)/g;
+  const variantes = [...html.matchAll(vre)].map((m) => ({
+    stock: m[1] === 'null' ? null : Number(m[1]),
+    sku: m[2] === 'null' ? null : JSON.parse(m[2]),
+    available: m[3] === 'true',
+    opts: [m[4], m[5], m[6]].map((o) => (o === 'null' ? null : JSON.parse(o))),
+  }));
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const iTalle = labels.findIndex((l) => ['talle', 'talla', 'size'].includes(norm(l)));
+  const iColor = labels.findIndex((l) => norm(l) === 'color');
+  return { labels, variantes, iTalle, iColor };
+}
+
 async function enrichProduct(p) {
   const res = await politeFetch(p.url);
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -167,22 +192,42 @@ async function enrichProduct(p) {
 
   const colores = new Set();
   const talles = new Set();
-  const re = new RegExp(escapeRegex(modelo) + '\\s*\\(([^,()]+),\\s*([^)]+)\\)', 'g');
-  let m;
-  while ((m = re.exec(html))) {
-    colores.add(m[1].trim());
-    talles.add(m[2].trim());
+  const stockPorTalle = {};
+  let sku = null;
+  let disponible = false;
+
+  const { variantes, iTalle, iColor } = parseVariantes(html);
+  if (variantes.length) {
+    for (const v of variantes) {
+      const talle = iTalle >= 0 ? v.opts[iTalle] : null;
+      const color = iColor >= 0 ? v.opts[iColor] : null;
+      if (color) colores.add(color);
+      if (talle) {
+        talles.add(talle);
+        // si el mismo talle aparece en varios colores, se suma el stock
+        stockPorTalle[talle] = (stockPorTalle[talle] || 0) + (v.stock || 0);
+      }
+      if (v.available || (v.stock || 0) > 0) disponible = true;
+      if (!sku && v.sku) sku = v.sku;
+    }
+  } else {
+    // fallback: patrón del template viejo "MODELO (Color, Talle)"
+    const re = new RegExp(escapeRegex(modelo) + '\\s*\\(([^,()]+),\\s*([^)]+)\\)', 'g');
+    let m;
+    while ((m = re.exec(html))) {
+      colores.add(m[1].trim());
+      talles.add(m[2].trim());
+    }
+    disponible = /"availability"\s*:\s*"[^"]*InStock/.test(html);
+    const skuRe = new RegExp('"sku"\\s*:\\s*"([^"]+)"\\s*,\\s*"name"\\s*:\\s*"' + escapeRegex(modelo) + '[^"]*"');
+    sku = (html.match(skuRe) || [])[1] || null;
   }
 
   const precioM = html.match(/"price"\s*:\s*"?(\d+(?:\.\d+)?)"?/);
   const precio = precioM ? Math.round(Number(precioM[1])) : null;
 
-  const skuRe = new RegExp('"sku"\\s*:\\s*"([^"]+)"\\s*,\\s*"name"\\s*:\\s*"' + escapeRegex(modelo) + '[^"]*"');
-  const sku = (html.match(skuRe) || [])[1] || null;
-
   const blocks = ldJsonBlocks(html);
   const categoria = categoriaDe(blocks, modelo);
-  const disponible = /"availability"\s*:\s*"[^"]*InStock/.test(html);
 
   return {
     ...p,
@@ -192,10 +237,12 @@ async function enrichProduct(p) {
     color: [...colores][0] || fromSlug(p.url).tentativo,
     colores: [...colores],
     talles: [...talles],
+    stockPorTalle,
     precio,
     categoria,               // ej. ["WOMEN","REMERAS"]
     categoriaStr: categoria.join(' / '),
-    disponible,              // true si al menos un talle está en stock
+    disponible,              // true si al menos un talle está disponible
+    parserV: PARSER_V,
     enriquecido: true,
   };
 }
@@ -228,4 +275,4 @@ async function runPool(items, worker, concurrency, onProgress, shouldStop) {
   return results;
 }
 
-module.exports = { DEFAULT_CONFIG, fetchSitemapProducts, enrichProduct, runPool };
+module.exports = { DEFAULT_CONFIG, PARSER_V, fetchSitemapProducts, enrichProduct, runPool };

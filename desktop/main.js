@@ -407,7 +407,9 @@ ipcMain.handle('scrape:start', async () => {
     let reusados = 0;
     productos = productos.map((p) => {
       const viejo = cacheados.get(p.url);
-      if (viejo && viejo.lastmod && viejo.lastmod === p.lastmod) {
+      // reusar solo si no cambió Y fue scrapeado con el parser actual
+      // (al cambiar PARSER_V se re-scrapea todo con la lógica nueva)
+      if (viejo && viejo.lastmod && viejo.lastmod === p.lastmod && viejo.parserV === scrape.PARSER_V) {
         reusados++;
         return { ...viejo, imagen: p.imagen || viejo.imagen };
       }
