@@ -7,12 +7,12 @@ const path = require('path');
 
 const PREFIJO = 'bundled:'; // valor de settings.disenoEtiqueta = PREFIJO + id
 
+const inc = (id, nombre) => ({ id, nombre, archivo: path.join(__dirname, 'disenos', id + '.json') });
 const INCORPORADOS = [
-  {
-    id: 'aikon-sport-62x30',
-    nombre: 'Aikon Sport 62×30 mm (sin QR)',
-    archivo: path.join(__dirname, 'disenos', 'aikon-sport-62x30.json'),
-  },
+  inc('aikon-sport-62x30', 'Aikon Sport 62×30 mm (sin QR)'),
+  inc('aikon-sport-62x30-b', 'Aikon Sport 62×30 mm (sin QR, sin web)'),
+  inc('aikon-sport-30x62-qr', 'Aikon Sport 30×62 mm vertical (QR abajo)'),
+  inc('aikon-sport-50x62-qr', 'Aikon Sport 50×62 mm vertical (QR + talle)'),
 ];
 
 // Lista para el desplegable del renderer.

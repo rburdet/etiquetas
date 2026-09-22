@@ -334,15 +334,7 @@ ipcMain.handle('design:preview', async (_e, unit) => {
     if (!escena) return null;
     win = await labelRender.createPolotnoWindow();
     const llena = polotnoScene.fillScene(escena, unit);
-    const info = polotnoScene.sceneInfo(escena);
-    const dataUrl = await win.webContents.executeJavaScript(`
-      (async () => {
-        store.loadJSON(${JSON.stringify(llena)});
-        await store.waitLoading();
-        return await store.toDataURL({ pageId: ${JSON.stringify(info.pageId || '')} || undefined, pixelRatio: ${400 / (info.width || 400)}, mimeType: 'image/png' });
-      })()
-    `, true);
-    return dataUrl;
+    return await labelRender.renderSceneToPng(win, llena, 400); // 400 px de ancho
   } catch (e) {
     log.error('design:preview falló', String(e && e.message ? e.message : e));
     return null;
@@ -501,7 +493,8 @@ async function generarLbxDelLote(units, settings) {
         let bmp, dims = settings;
         if (esPolotno) {
           const llena = polotnoScene.fillScene(escena, u);
-          bmp = await labelRender.renderSceneToBitmap(win, llena, labelRender.mmToPx(settings.anchoMm));
+          // ancho = rollo (girado 90° si el diseño es vertical, p.ej. 30×62 mm)
+          bmp = await labelRender.renderSceneForRoll(win, llena, settings.anchoMm);
           // el largo lo define la proporción del diseño, no el alto configurado
           dims = { ...settings, altoMm: settings.anchoMm * (bmp.height / bmp.width) };
         } else {
@@ -542,10 +535,8 @@ async function printBatchTspl(units, settings, onProgress, shouldStop) {
         if (!cache.has(key)) {
           let bmp, xDots = 0, yDots = 0;
           if (esPolotno) {
-            // encajar el diseño dentro de la etiqueta troquelada, centrado
-            const info = polotnoScene.sceneInfo(escena);
-            const targetW = Math.min(labelWpx, Math.round(labelHpx * (info.width / info.height)) || labelWpx);
-            bmp = await labelRender.renderSceneToBitmap(win, polotnoScene.fillScene(escena, u), targetW);
+            // encajar el diseño dentro de la etiqueta troquelada (girado si así entra más grande), centrado
+            bmp = await labelRender.renderSceneToFit(win, polotnoScene.fillScene(escena, u), labelWpx, labelHpx);
             xDots = Math.max(0, Math.floor((labelWpx - bmp.width) / 2));
             yDots = Math.max(0, Math.floor((labelHpx - bmp.height) / 2));
           } else if (settings.disenoEtiqueta === 'imagen' && settings.imagenEtiqueta) {

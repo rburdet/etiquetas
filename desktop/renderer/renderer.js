@@ -223,11 +223,12 @@ const usaEscena = (s) => esIncorporado(s.disenoEtiqueta) || (s.disenoEtiqueta ==
 async function cargarDisenosIncorporados() {
   const sel = $('selDiseno');
   const lista = await window.api.listDesigns();
+  const ref = sel.options[1] || null; // en el orden del registro, todos antes de la misma opción
   for (const d of lista) {
     const op = document.createElement('option');
     op.value = d.valor;
     op.textContent = d.nombre;
-    sel.insertBefore(op, sel.options[1] || null);
+    sel.insertBefore(op, ref);
   }
 }
 

@@ -8,6 +8,7 @@
 
 const { BrowserWindow, nativeImage } = require('electron');
 const { buildLabelHTML } = require('./qrgen');
+const { rotateBgra90 } = require('./lbx-gen');
 
 const DPI = 300; // QL-800; las térmicas TSPL suelen ser 203
 const mmToPx = (mm, dpi = DPI) => Math.round((mm / 25.4) * dpi);
@@ -61,23 +62,90 @@ async function createPolotnoWindow() {
   return win;
 }
 
-// Renderiza una escena (JSON ya con los casilleros sustituidos) al tamaño
-// de la etiqueta en px de impresión. Devuelve { bgra, width, height }.
-async function renderSceneToBitmap(win, scene, targetWidthPx) {
+// Script para la ventana de Polotno: carga la escena y devuelve el PNG (data URL)
+// de la página a ese pixelRatio. Los textos que no entran en su caja (p.ej. un
+// modelo largo) los achica Polotno solo hasta que entren, en uno o dos renglones.
+function scriptRender(scene, pixelRatio) {
   const page = (scene.pages || [])[0] || {};
-  const sceneW = Number(page.width) || Number(scene.width) || 1;
-  const pixelRatio = targetWidthPx / sceneW;
-  const dataUrl = await win.webContents.executeJavaScript(`
-    (async () => {
-      store.loadJSON(${JSON.stringify(scene)});
-      if (store.setElementsPixelRatio) store.setElementsPixelRatio(${pixelRatio});
-      await store.waitLoading();
-      return await store.toDataURL({ pageId: ${JSON.stringify(page.id || '')} || undefined, pixelRatio: ${pixelRatio}, mimeType: 'image/png' });
-    })()
-  `, true);
-  const img = nativeImage.createFromDataURL(dataUrl);
+  return `(async () => {
+    store.loadJSON(${JSON.stringify(scene)});
+    if (store.setElementsPixelRatio) store.setElementsPixelRatio(${pixelRatio});
+    await store.waitLoading();
+    return await store.toDataURL({ pageId: ${JSON.stringify(page.id || '')} || undefined, pixelRatio: ${pixelRatio}, mimeType: 'image/png' });
+  })()`;
+}
+
+// PNG (data URL) de una escena (JSON ya con los casilleros sustituidos) con
+// ancho = targetWidthPx. Sirve para la vista previa.
+function renderSceneToPng(win, scene, targetWidthPx) {
+  return win.webContents.executeJavaScript(scriptRender(scene, targetWidthPx / pageSize(scene).width), true);
+}
+
+// Renderiza una escena al tamaño de la etiqueta en px de impresión.
+// Devuelve { bgra, width, height }.
+async function renderSceneToBitmap(win, scene, targetWidthPx) {
+  const img = nativeImage.createFromDataURL(await renderSceneToPng(win, scene, targetWidthPx));
   const size = img.getSize();
   return { bgra: img.toBitmap(), width: size.width, height: size.height };
+}
+
+// --- orientación de escenas -------------------------------------------------
+// Los diseños verticales (p.ej. Aikon Sport 30×62 mm) se giran 90° para que su
+// lado de 62 mm quede a lo ancho del rollo; en etiqueta troquelada se giran si
+// así entran más grandes. El bitmap final siempre va con el ancho = ancho del papel.
+
+// Tamaño de la página de la escena en px.
+function pageSize(scene) {
+  const page = (scene.pages || [])[0] || {};
+  return {
+    width: Number(page.width) || Number(scene.width) || 1,
+    height: Number(page.height) || Number(scene.height) || 1,
+  };
+}
+
+// Tamaño físico de la escena en mm si el diseño lo declara (unit distinto de px); null si no.
+function sceneMm(scene) {
+  const unit = String(scene.unit || 'px').toLowerCase();
+  if (unit === 'px') return null;
+  const dpi = Number(scene.dpi) || 72;
+  const { width, height } = pageSize(scene);
+  return { width: (width / dpi) * 25.4, height: (height / dpi) * 25.4 };
+}
+
+// Rollo continuo de anchoMm (QL-800): ¿girar el diseño? Sí cuando su alto es el
+// lado que mide como el rollo (30×62 mm vertical en un rollo de 62 → sí; 62×30 → no).
+function girarParaRollo(scene, anchoMm) {
+  const mm = sceneMm(scene);
+  return !!mm && Math.abs(mm.height - anchoMm) < Math.abs(mm.width - anchoMm);
+}
+
+// Etiqueta troquelada de labelW×labelH px (TSPL): orientación con la que el diseño
+// queda más grande, y el ancho de render de la escena para esa orientación.
+function encajeEnEtiqueta(scene, labelWpx, labelHpx) {
+  const { width, height } = pageSize(scene);
+  const derecho = Math.min(labelWpx / width, labelHpx / height);
+  const girado = Math.min(labelWpx / height, labelHpx / width);
+  const girar = girado > derecho;
+  // floor: que el redondeo del otro lado nunca pase el borde de la etiqueta
+  return { girar, targetWidthPx: Math.max(1, Math.floor(width * (girar ? girado : derecho))) };
+}
+
+const girar90 = (bmp) => rotateBgra90(bmp.bgra, bmp.width, bmp.height);
+
+// Render para rollo continuo: bitmap con ancho = anchoMm en px (girado si hace falta).
+async function renderSceneForRoll(win, scene, anchoMm, dpi = DPI) {
+  const rolloPx = mmToPx(anchoMm, dpi);
+  if (!girarParaRollo(scene, anchoMm)) return renderSceneToBitmap(win, scene, rolloPx);
+  const { width, height } = pageSize(scene);
+  const bmp = await renderSceneToBitmap(win, scene, Math.round(rolloPx * (width / height))); // alto = ancho del rollo
+  return girar90(bmp);
+}
+
+// Render para etiqueta troquelada: el diseño encajado en labelW×labelH px (girado si así entra más grande).
+async function renderSceneToFit(win, scene, labelWpx, labelHpx) {
+  const { girar, targetWidthPx } = encajeEnEtiqueta(scene, labelWpx, labelHpx);
+  const bmp = await renderSceneToBitmap(win, scene, targetWidthPx);
+  return girar ? girar90(bmp) : bmp;
 }
 
 // Imagen estática del usuario (etiqueta completa, p.ej. PNG de Canva),
@@ -94,5 +162,6 @@ function loadStaticImage(ruta, settings) {
 
 module.exports = {
   renderUnitToBitmap, createRenderWindow, loadStaticImage,
-  createPolotnoWindow, renderSceneToBitmap, mmToPx, DPI,
+  createPolotnoWindow, renderSceneToPng, renderSceneToBitmap, renderSceneForRoll, renderSceneToFit,
+  sceneMm, girarParaRollo, encajeEnEtiqueta, mmToPx, DPI,
 };

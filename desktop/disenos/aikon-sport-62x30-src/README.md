@@ -17,15 +17,9 @@ El registro de diseños incorporados está en `desktop/disenos.js`.
 Las posiciones y tamaños salen de medir la tinta del PDF a 600 dpi (en pt); la
 página es 175.5 × 84.75 pt = 62 × 30 mm (escala 4 px/pt en la escena).
 
-## Fuente
+## Fuente y regeneración
 
-El PDF usa Helvetica LT Pro (no redistribuible). La escena embebe **Arimo Regular
-v1.341** (`arimo-regular.ttf`, métricamente compatible con Helvetica/Arial,
-licencia SIL Open Font License — https://openfontlicense.org) como data URI, así
-el render es idéntico en Windows y Mac y no necesita internet. El tamaño de letra
-está ajustado para igualar la altura de mayúsculas del original.
-
-## Regenerar
+Fuente Arimo embebida y helper `escena.js`: ver `../comun-src/README.md`.
 
 ```bash
 node build-scene.js            # escribe ../aikon-sport-62x30.json
